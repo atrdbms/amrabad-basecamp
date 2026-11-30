@@ -81,6 +81,14 @@
     return 2 * R * Math.asin(Math.sqrt(h));
   }
   const okCoord = (lat, lon) => isFinite(lat) && isFinite(lon) && lat !== 0 && lon !== 0;
+  // KML text in the "kml" column → [[lat, lon], …] of its LineString(s)
+  function parseTrack(kml) {
+    const s = String(kml || ""); if (!/<coordinates/i.test(s)) return [];
+    const ls = s.match(/<LineString[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/i) || s.match(/<coordinates>([\s\S]*?)<\/coordinates>/i);
+    return ls ? ls[1].trim().split(/\s+/).map((t) => t.split(",").map(Number)).filter((a) => isFinite(a[0]) && isFinite(a[1])).map((a) => [a[1], a[0]]) : [];
+  }
+  const pathKm = (p) => p.reduce((s, q, i) => (i ? s + km(p[i - 1][0], p[i - 1][1], q[0], q[1]) : 0), 0);
+  const trackTxt = (r) => (r.track.length > 1 ? `🧭 ${r.trackKm.toFixed(2)} km` : "");
 
   // ---------- load ----------
   const tabUrl = (tab) => `https://docs.google.com/spreadsheets/d/${CFG.sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(tab)}`;
@@ -185,6 +193,7 @@
       let lat = parseCoord(g("lat")), lon = parseCoord(g("lon"));
       if (lat > 60 && lon < 40) [lat, lon] = [lon, lat];
       const photos = photoLinks(g("photo"));
+      const track = parseTrack(g("kml"));
       const photoName = g("photoName");
       const dist = c ? km(lat, lon, c.lat, c.lon) : NaN;
       return {
@@ -193,7 +202,7 @@
         section: g("section") || (c ? c.section : ""), beat: g("beat") || (c ? c.beat : ""),
         year: dt ? String(dt.y) : "", month: dt ? MONTHS[dt.m - 1] : "", day: dt ? ymd(dt) : "",
         time: g("time"), employee: g("employee"), designation: g("designation"), id: g("id"),
-        lat, lon, hasCoord: okCoord(lat, lon), dist, photos, photoName, hasPhoto: photos.length > 0 || !!photoName,
+        lat, lon, hasCoord: okCoord(lat, lon), dist, photos, photoName, hasPhoto: photos.length > 0 || !!photoName, track, trackKm: track.length > 1 ? pathKm(track) : 0,
         sortKey: (dt ? ymd(dt) : "0000") + " " + (g("time") || ""), search: Object.values(r).join(" ").toLowerCase(),
       };
     });
@@ -397,7 +406,7 @@
   }
 
   // ---------- maps ----------
-  let map, campLayer, repLayer, selLayer, mini, miniLayer, miniSel;
+  let map, campLayer, repLayer, selLayer, trackLayer, mini, miniLayer, miniSel;
   function baseLayers() {
     return {
       "Google Satellite (labels)": L.tileLayer("https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { subdomains: "0123", maxZoom: 21, attribution: "Imagery © Google" }),
@@ -415,15 +424,17 @@
     L.control.scale({ imperial: false }).addTo(map);
     repLayer = L.markerClusterGroup ? L.markerClusterGroup({ maxClusterRadius: 30, disableClusteringAtZoom: 16 }) : L.layerGroup();
     map.addLayer(repLayer);
+    trackLayer = L.layerGroup().addTo(map);
     campLayer = L.layerGroup().addTo(map);
     selLayer = L.layerGroup().addTo(map);
     const Ctl = L.Control.extend({ onAdd() {
       const d = L.DomUtil.create("div", "leaflet-bar map-toggle");
-      d.innerHTML = `<b>Map options</b><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button>`;
+      d.innerHTML = `<b>Map options</b><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="trkToggle" checked> Patrol tracks</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button>`;
       L.DomEvent.disableClickPropagation(d); return d;
     } });
     map.addControl(new Ctl({ position: "topleft" }));
     $("#repToggle").addEventListener("change", (e) => { state.showReports = e.target.checked; renderMaps(false); });
+    $("#trkToggle").addEventListener("change", (e) => { state.showTracks = e.target.checked; renderMaps(false); });
     $("#lblToggle").addEventListener("change", (e) => { state.labels = e.target.checked; renderMaps(false); });
     $("#radToggle").addEventListener("change", (e) => { state.noRadius = !e.target.checked; drawSelection(false); });
     $("#selClear").addEventListener("click", () => { state.selKey = null; renderMaps(false); });
@@ -455,18 +466,19 @@
       <div class="pop-act"><button class="btn sm" data-campf="${esc(c.camp)}">Show only this basecamp</button></div></div>`;
   }
   function repPopup(r) {
-    const skip = new Set([state.col.photo, state.col.photoName, state.col.lat, state.col.lon].filter(Boolean));
+    const skip = new Set([state.col.photo, state.col.photoName, state.col.lat, state.col.lon, state.col.kml].filter(Boolean));
     const rows = state.rHeaders.filter((h) => !skip.has(h) && String(r.raw[h] ?? "").trim() !== "").map((h) => `<tr><th>${esc(h)}</th><td>${esc(r.raw[h])}</td></tr>`).join("");
     const pics = r.photos.map((p) => imgTag(p, "pop-img", r.camp)).join("");
     return `<div class="popup">
       <div class="pop-h" style="--c:#ef8a17">${esc(r.camp)}<small>${esc(fmtDay(r.day))} ${esc(r.time)}</small></div>
       <div class="coords">${r.lat.toFixed(5)}° N, ${r.lon.toFixed(5)}° E${isFinite(r.dist) ? ` · ${r.dist.toFixed(2)} km from basecamp` : ""} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat},${r.lon}&t=k">Google Maps ↗</a></div>
       ${pics ? `<div class="pgal">${pics}</div><div class="pcap">Click photo to enlarge</div>` : `<div class="nophoto">No photo link</div>`}
+      ${r.track.length > 1 ? `<div class="pop-act"><span class="badge ok">🧭 Patrol track ${r.trackKm.toFixed(2)} km · ${r.track.length} points</span><button class="btn sm" data-kml="${r.i}">⬇ KML</button></div>` : ""}
       <table>${rows}</table></div>`;
   }
   function renderMaps(fit) {
     if (!map) return;
-    campLayer.clearLayers(); repLayer.clearLayers(); miniLayer.clearLayers();
+    campLayer.clearLayers(); repLayer.clearLayers(); miniLayer.clearLayers(); trackLayer.clearLayers();
     const pts = [];
     state.fCamps.filter((c) => c.hasCoord).forEach((c) => {
       const m = L.marker([c.lat, c.lon], { icon: campIcon(c), zIndexOffset: c.key === selectedKey() ? 2000 : 500 }).bindPopup(() => campPopup(c), { maxWidth: 380, minWidth: 300 });
@@ -474,6 +486,12 @@
       m.bindTooltip(esc(c.camp) + ` · ${st(c).n} reports`);
       campLayer.addLayer(m); pts.push([c.lat, c.lon]);
       miniLayer.addLayer(L.circleMarker([c.lat, c.lon], { radius: 7, weight: 2, color: "#fff", fillColor: st(c).n ? "#2e7d32" : "#c62828", fillOpacity: 0.95 }).bindTooltip(esc(c.camp)));
+    });
+    if (state.showTracks !== false) state.fReports.filter((r) => r.track.length > 1).forEach((r) => {
+      const pl = L.polyline(r.track, { color: "#e040fb", weight: 4, opacity: 0.9 });
+      pl.bindPopup(() => repPopup(r), { maxWidth: 380, minWidth: 300 }).bindTooltip(`🧭 ${esc(r.camp)} · ${esc(fmtDay(r.day))} · ${esc(r.employee)} · ${r.trackKm.toFixed(2)} km`, { sticky: true });
+      trackLayer.addLayer(pl); trackLayer.addLayer(L.circleMarker(r.track[0], { radius: 5, color: "#fff", weight: 2, fillColor: "#2e7d32", fillOpacity: 1, interactive: false }));
+      r.track.forEach((p) => pts.push(p));
     });
     if (state.showReports) state.fReports.filter((r) => r.hasCoord).forEach((r) => {
       const m = L.circleMarker([r.lat, r.lon], { radius: 6, weight: 2, color: r.dist > ALERT_KM ? "#c62828" : "#fff", fillColor: "#ef8a17", fillOpacity: 0.95 });
@@ -486,6 +504,7 @@
       <div class="lgx"><span class="camp-dot no">⛺</span> Basecamp not reporting (${state.fCamps.length - rc})</div>
       <div class="lgx"><span class="rep-dot"></span> Report photo location (${state.fReports.filter((r) => r.hasCoord).length})</div>
       <div class="lgx"><span class="rep-dot far"></span> Photo taken &gt; ${ALERT_KM} km from basecamp</div>
+      <div class="lgx"><span class="trk-line"></span> Patrol track (${state.fReports.filter((r) => r.track.length > 1).length})</div>
       ${noCoord ? `<div class="warn">${noCoord} basecamp(s) without coordinates</div>` : ""}
       <div class="muted small">Period: ${esc(periodText())}</div></div>`;
     state.lastBounds = pts.length ? L.latLngBounds(pts) : null;
@@ -762,14 +781,16 @@
     $("#recCount").textContent = `${list.length} of ${state.reports.length} reports`;
     const th = (h, l) => `<th class="sortable" data-h="${esc(h)}">${esc(l || h)}${state.sortKey === h ? (state.sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
     $("#recordsTable").innerHTML = `<table class="data"><thead><tr>${H.map((h) => th(h)).join("")}${th("__dist", "From camp")}</tr></thead><tbody>${
-      list.map((r) => `<tr class="go" data-i="${r.i}">${H.map((h) => `<td>${h === pc && r.photos[0] ? imgTag(r.photos[0], "rthumb") : esc(r.raw[h])}</td>`).join("")}<td>${distTxt(r)}</td></tr>`).join("")}</tbody></table>`;
+      list.map((r) => `<tr class="go" data-i="${r.i}">${H.map((h) => `<td>${h === pc && r.photos[0] ? imgTag(r.photos[0], "rthumb") : h === state.col.kml ? trackTxt(r) : esc(r.raw[h])}</td>`).join("")}<td>${distTxt(r)}</td></tr>`).join("")}</tbody></table>`;
   }
 
   // ---------- export ----------
   const stamp = () => new Date().toISOString().slice(0, 10);
   function recordsAoA() {
     const H = state.rHeaders;
-    return [[...H, "Distance from basecamp (km)"], ...state.fReports.map((r) => [...H.map((h) => r.raw[h] ?? ""), isFinite(r.dist) ? +r.dist.toFixed(3) : ""])];
+    // the kml column holds whole KML files (too long for Excel cells): export the track length instead
+    return [[...H.map((h) => (h === state.col.kml ? "Patrol track (km)" : h)), "Distance from basecamp (km)"],
+      ...state.fReports.map((r) => [...H.map((h) => (h === state.col.kml ? (r.track.length > 1 ? +r.trackKm.toFixed(3) : "") : r.raw[h] ?? "")), isFinite(r.dist) ? +r.dist.toFixed(3) : ""])];
   }
   function download(blob, name) { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
   const activePane = () => document.querySelector(".rtab.on").dataset.r;
@@ -929,9 +950,12 @@
     if (IS_MOBILE && !isFinite(en.lat)) return entryMsg("Location is needed. Turn on GPS and press ↻ Get location again.", true);
     if (!en.photo) return entryMsg(IS_MOBILE ? "Take the picture with the camera." : "Choose the picture file.", true);
     if (!pin) return entryMsg("Enter the entry PIN.", true);
+    if (tr.on) stopTrack();
+    const kml = tr.pts.length > 1 ? buildKml(c, emp, des) : "";
     const values = { Basecamp_Name: c.camp, Division: c.division, Range: c.range, Section: c.section, Beat: c.beat,
       Employee_name: emp, Designation: des, Location: $("#enLoc").value.trim(),
       Latitude: isFinite(en.lat) ? en.lat.toFixed(6) : "", Longitude: isFinite(en.lon) ? en.lon.toFixed(6) : "" };
+    if (kml) values.kml = kml;
     $("#enSave").disabled = true; entryMsg("Sending picture and report…");
     try {
       const res = await fetch(CFG.entryApiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "add", pin, values, photo: { data: en.photo.split(",")[1] } }) });
@@ -939,11 +963,104 @@
       if (!out.ok) throw new Error(out.error || "Not saved");
       try { localStorage.setItem("atr_bc_entry", JSON.stringify({ emp, des, camp: c.key, pin })); } catch (e) { /* ignore */ }
       en.photo = null; $("#enPrev").innerHTML = "<span>📷</span>"; $("#enPhotoInfo").textContent = ""; $("#enLoc").value = "";
-      entryMsg(""); toast(`Report #${out.id} saved for ${c.camp}.`);
+      entryMsg(""); toast(`Report #${out.id} saved for ${c.camp}${kml ? " with patrol track" : ""}.`);
+      if (kml) clearTrack(true);
       setTimeout(load, 2500);
     } catch (err) {
       entryMsg("Not saved: " + err.message + ". Check the internet connection and try again.", true);
     } finally { $("#enSave").disabled = false; }
+  }
+  // ---------- patrol track (GPS path recorded in the Add Report form) ----------
+  const tr = { on: false, pts: [], watch: null, wake: null, map: null, line: null, here: null };
+  const TRACK_KEY = "atr_bc_track";
+  function saveTrack() { try { localStorage.setItem(TRACK_KEY, JSON.stringify({ on: tr.on, pts: tr.pts })); } catch (e) { /* storage full */ } }
+  function trackPos(p) {
+    const { latitude: la, longitude: lo, accuracy: ac } = p.coords;
+    en.lat = la; en.lon = lo; en.acc = ac; en.gpsAt = Date.now(); showGps();
+    if (ac > 50) { drawTrack(); return; }                       // too inaccurate to keep
+    const last = tr.pts[tr.pts.length - 1];
+    if (last && km(last[0], last[1], la, lo) * 1000 < Math.max(5, ac / 2)) { drawTrack(); return; } // not moved
+    tr.pts.push([+la.toFixed(6), +lo.toFixed(6), Date.now(), Math.round(ac)]);
+    saveTrack(); drawTrack();
+  }
+  async function keepAwake() { try { if (tr.on && navigator.wakeLock && !tr.wake) { tr.wake = await navigator.wakeLock.request("screen"); tr.wake.addEventListener("release", () => (tr.wake = null)); } } catch (e) { /* not supported */ } }
+  function startTrack(resume) {
+    if (!navigator.geolocation) { $("#trStats").textContent = "GPS is not available on this device."; return; }
+    if (!resume) tr.pts = [];
+    tr.on = true; saveTrack();
+    tr.watch = navigator.geolocation.watchPosition(trackPos, (err) => {
+      $("#trStats").textContent = err.code === 1 ? "Location permission is blocked – allow location for this site." : "Waiting for GPS signal…";
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+    keepAwake(); drawTrack();
+  }
+  function stopTrack() {
+    if (tr.watch != null) navigator.geolocation.clearWatch(tr.watch);
+    tr.watch = null; tr.on = false; saveTrack();
+    if (tr.wake) { tr.wake.release().catch(() => {}); tr.wake = null; }
+    drawTrack();
+  }
+  function clearTrack(silent) {
+    if (!silent && tr.pts.length > 1 && !window.confirm("Clear the recorded track?")) return;
+    stopTrack(); tr.pts = []; saveTrack(); drawTrack();
+  }
+  function fmtDur(ms) { const m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
+  function drawTrack() {
+    const n = tr.pts.length, dist = n > 1 ? pathKm(tr.pts) : 0, dur = n > 1 ? tr.pts[n - 1][2] - tr.pts[0][2] : 0;
+    $("#trStart").hidden = tr.on; $("#trStart").textContent = n > 1 ? "▶ Continue track" : "▶ Start track";
+    $("#trStop").hidden = !tr.on; $("#trClear").hidden = tr.on || !n;
+    const st = $("#trStats"); st.classList.toggle("rec", tr.on);
+    st.textContent = !n ? (tr.on ? "Recording… waiting for GPS signal" : "Not started.")
+      : `${tr.on ? "Recording · " : "Track ready · "}${dist.toFixed(2)} km · ${fmtDur(dur)} · ${n} points`;
+    const box = $("#trMap"); box.hidden = !n || !window.L;
+    if (box.hidden) return;
+    if (!tr.map) {
+      tr.map = L.map(box, { zoomControl: true, attributionControl: false });
+      baseLayers()["Google Satellite (labels)"].addTo(tr.map);
+      tr.line = L.polyline([], { color: "#e040fb", weight: 4 }).addTo(tr.map);
+      tr.here = L.circleMarker([0, 0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1e88e5", fillOpacity: 1 }).addTo(tr.map);
+    }
+    const ll = tr.pts.map((p) => [p[0], p[1]]);
+    tr.line.setLatLngs(ll); tr.here.setLatLng(ll[n - 1]);
+    tr.map.invalidateSize();
+    if (n === 1) tr.map.setView(ll[0], 16); else tr.map.fitBounds(tr.line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+  }
+  // Douglas–Peucker (in degrees) so a long track still fits in one sheet cell
+  function simplify(pts, tol) {
+    if (pts.length < 3) return pts;
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop(); let md = 0, mi = -1;
+      const [ay, ax] = pts[a], [by, bx] = pts[b], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      for (let i = a + 1; i < b; i++) {
+        const [py, px] = pts[i]; let t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(px - (ax + t * dx), py - (ay + t * dy)); if (d > md) { md = d; mi = i; }
+      }
+      if (md > tol && mi > 0) { keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+  function buildKml(c, emp, des) {
+    let pts = tr.pts, tol = 0.000005;
+    while (pts.length > 1500) { pts = simplify(tr.pts, tol); tol *= 2; }       // ≤ 1500 points ≈ 35 000 characters
+    const t0 = new Date(tr.pts[0][2]), t1 = new Date(tr.pts[tr.pts.length - 1][2]);
+    const x = (v) => esc(v), coord = (p) => `${p[1].toFixed(6)},${p[0].toFixed(6)},0`;
+    const when = (d) => d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    const desc = `${c.camp} · ${c.range} Range · ${emp} (${des}) · ${when(t0)} to ${when(t1)} · ${pathKm(tr.pts).toFixed(2)} km`;
+    return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${x(c.camp)} patrol ${x(t0.toLocaleDateString("en-GB"))}</name>` +
+      `<Style id="trk"><LineStyle><color>fffb40e0</color><width>4</width></LineStyle></Style>` +
+      `<Placemark><name>${x(c.camp)} patrol track</name><description>${x(desc)}</description><TimeSpan><begin>${t0.toISOString()}</begin><end>${t1.toISOString()}</end></TimeSpan><styleUrl>#trk</styleUrl>` +
+      `<LineString><tessellate>1</tessellate><coordinates>${pts.map(coord).join(" ")}</coordinates></LineString></Placemark>` +
+      `<Placemark><name>Start ${x(t0.toLocaleTimeString("en-GB"))}</name><Point><coordinates>${coord(pts[0])}</coordinates></Point></Placemark>` +
+      `<Placemark><name>End ${x(t1.toLocaleTimeString("en-GB"))}</name><Point><coordinates>${coord(pts[pts.length - 1])}</coordinates></Point></Placemark></Document></kml>`;
+  }
+  function initTrack() {
+    $("#trStart").addEventListener("click", () => startTrack(tr.pts.length > 0));
+    $("#trStop").addEventListener("click", stopTrack);
+    $("#trClear").addEventListener("click", () => clearTrack(false));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+    try { const s = JSON.parse(localStorage.getItem(TRACK_KEY) || "{}"); tr.pts = Array.isArray(s.pts) ? s.pts : []; if (s.on) startTrack(true); } catch (e) { /* ignore */ }
+    drawTrack();
   }
   function initEntry() {
     $("#entryMode").textContent = IS_MOBILE ? "Mobile: picture from camera · location from GPS" : "Computer: camera is off – choose a picture file";
@@ -962,6 +1079,7 @@
     $("#enFile").addEventListener("change", entryPhoto);
     $("#enGpsBtn").addEventListener("click", getGps);
     $("#entryForm").addEventListener("submit", submitEntry);
+    initTrack();
     tickEntryClock(); setInterval(tickEntryClock, 1000);
   }
   // ---------- navigation ----------
@@ -971,7 +1089,7 @@
     $("#filterBar").hidden = v === "entry";
     if (v === "entry" && (!isFinite(en.lat) || Date.now() - en.gpsAt > 120000)) getGps();
     try { history.replaceState(null, "", v === "dashboard" ? location.pathname : "#" + v); } catch (e) { /* ignore */ }
-    setTimeout(() => { if (map) { map.invalidateSize(); mini.invalidateSize(); } fitVisible(); Object.values(charts).forEach((c) => c.resize()); }, 60);
+    setTimeout(() => { if (map) { map.invalidateSize(); mini.invalidateSize(); } if (v === "entry") drawTrack(); fitVisible(); Object.values(charts).forEach((c) => c.resize()); }, 60);
   }
   function locateReport(r) {
     if (!r || !r.hasCoord || !map) return;
@@ -1039,6 +1157,8 @@
     document.addEventListener("click", (e) => {
       if (e.target.classList.contains("pthumb")) { e.preventDefault(); e.stopPropagation(); openLightbox(e.target); return; }
       if (e.target.matches(".lightbox, .lb-close")) { $("#lightbox").hidden = true; return; }
+      const kb = e.target.closest("[data-kml]");
+      if (kb) { const r = state.reports[+kb.dataset.kml]; download(new Blob([r.raw[state.col.kml]], { type: "application/vnd.google-earth.kml+xml" }), `ATR_track_${r.id || r.i}_${r.camp.replace(/\W+/g, "_")}_${r.day}.kml`); return; }
       const cf = e.target.closest("[data-campf]");
       if (cf) { state.pending = { ...state.filters, camp: cf.dataset.campf }; commitFilters(); switchView("records"); return; }
       const lc = e.target.closest("[data-locate]");

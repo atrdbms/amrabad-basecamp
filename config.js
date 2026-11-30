@@ -60,6 +60,7 @@ window.BC_CONFIG = {
     photoName: ["Picture", "Photo", "Image"],
     id:        ["ID_No", "ID", "Sl_No"],
     location:  ["Location"],
+    kml:       ["kml", "Track", "Track_kml", "KML"],
   },
 
   // Filters in the filter bar, in this order.

@@ -75,6 +75,14 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 }
 .file-btn[hidden] { display: none !important; }
 .btn.primary.file-btn { color: #fff !important; }
+/* patrol track */
+.en-track { margin: 0 0 14px; padding: 10px 12px; border: 1px dashed #c8d1c2; border-radius: 8px; background: #fbf9ff; }
+.en-tr-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.en-tr-btns .btn { min-height: 44px; }
+.en-tr-stats { font-weight: 700; color: #6a1b9a; margin-bottom: 6px; }
+.en-tr-stats.rec::before { content: "● "; color: #c62828; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#trMap { height: 220px; border-radius: 8px; margin-bottom: 6px; }
 /* in-page camera */
 .cam-modal { position: fixed; inset: 0; z-index: 4000; background: #000; display: flex; flex-direction: column; }
 .cam-modal video { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; }
@@ -83,3 +91,4 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 .cam-side { background: none; border: 0; color: #fff; font: inherit; font-size: 16px; min-width: 90px; min-height: 44px; }
 .cam-shoot { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: #ef8a17; box-shadow: 0 0 0 3px #0008; }
 .cam-shoot:active { transform: scale(.94); }
+.trk-line { width: 22px; height: 4px; border-radius: 2px; background: #e040fb; margin: 0 2px; }

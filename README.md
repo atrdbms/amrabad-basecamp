@@ -50,6 +50,11 @@ Menu **➕ Add Report** (direct link for staff: `https://atrdbms.github.io/amrab
 - **Latitude & Longitude** are taken automatically from the phone's GPS (shows accuracy and distance from the basecamp).
 - **Picture**: on a mobile the *Take picture* button opens the camera directly (no gallery upload). On a computer the
   camera button is switched off and a picture file is chosen instead. The picture is stamped with basecamp, date, time and GPS.
+- **Patrol track** (optional): press **▶ Start track** before walking; the phone's GPS path is recorded (points
+  more accurate than 50 m, every 5 m or more) and kept even if the page is reloaded. Keep the page open and the screen
+  on while walking. On **Submit** the track is saved as KML text in the sheet's **kml** column (long tracks are
+  simplified to at most 1,500 points so they fit in one cell). Tracks show as purple lines on the GIS map
+  (toggle *Patrol tracks*), with length in km and a **⬇ KML** download for Google Earth.
 - Each report becomes a new row in **BcampsDPR** (next ID_No) and the photo is saved to the Drive folder **BcampsDPR_Images**.
 
 **One-time setup by the sheet owner (about 5 minutes):**
