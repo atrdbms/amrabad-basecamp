@@ -109,3 +109,10 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 .map-toggle .mt-sub { display: block; margin-top: 6px; font-size: 11px; color: var(--g700); text-transform: uppercase; letter-spacing: .04em; }
 .bnd-tab td { padding: 1px 6px 1px 0; font-size: 12px; } .bnd-tab td:first-child { color: #666; }
 .bnd-hr { border: 0; border-top: 1px solid #ddd; margin: 6px 0; }
+
+/* map popups: small photo thumbnails, tap to open full size */
+.pgal { display: flex; flex-wrap: wrap; gap: 6px; }
+.pgal img.pop-img { width: 96px; height: 72px; min-height: 0; max-height: none; object-fit: cover; margin: 0; cursor: zoom-in; border: 2px solid #fff; box-shadow: 0 1px 4px #0003; }
+.lightbox { touch-action: pinch-zoom; }
+.lightbox img { max-width: 96vw; max-height: 80vh; object-fit: contain; }
+.lightbox > .lb-close { top: max(10px, env(safe-area-inset-top)); right: 12px; width: 48px; height: 48px; line-height: 44px; border-radius: 50%; background: #0008; font-size: 32px; }

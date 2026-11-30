@@ -441,6 +441,9 @@
     $("#radToggle").addEventListener("change", (e) => { state.noRadius = !e.target.checked; drawSelection(false); });
     $("#selClear").addEventListener("click", () => { state.selKey = null; renderMaps(false); });
     initKml();
+    map.on("popupopen", (e) => e.popup.getElement().querySelectorAll("img.pthumb").forEach((im) => {
+      im.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); openLightbox(im); });
+    }));
     // phones: panels start closed (tap the heading to open) so they do not cover the map
     const small = window.matchMedia("(max-width: 760px)").matches;
     document.querySelectorAll("#map .map-toggle").forEach((c) => {
@@ -482,7 +485,7 @@
     return `<div class="popup">
       <div class="pop-h" style="--c:#ef8a17">${esc(r.camp)}<small>${esc(fmtDay(r.day))} ${esc(r.time)}</small></div>
       <div class="coords">${r.lat.toFixed(5)}° N, ${r.lon.toFixed(5)}° E${isFinite(r.dist) ? ` · ${r.dist.toFixed(2)} km from basecamp` : ""} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat},${r.lon}&t=k">Google Maps ↗</a></div>
-      ${pics ? `<div class="pgal">${pics}</div><div class="pcap">Click photo to enlarge</div>` : `<div class="nophoto">No photo link</div>`}
+      ${pics ? `<div class="pgal">${pics}</div><div class="pcap">Tap photo to view full size</div>` : `<div class="nophoto">No photo link</div>`}
       ${r.track.length > 1 ? `<div class="pop-act"><span class="badge ok">🧭 Patrol track ${r.trackKm.toFixed(2)} km · ${r.track.length} points</span><button class="btn sm" data-kml="${r.i}">⬇ KML</button></div>` : ""}
       <table>${rows}</table></div>`;
   }
