@@ -406,6 +406,8 @@
   }
 
   // ---------- maps ----------
+  // popups fit the phone screen
+  const POP = () => { const w = Math.min(380, window.innerWidth - 60); return { maxWidth: w, minWidth: Math.min(300, w), autoPanPadding: [10, 10] }; };
   let map, campLayer, repLayer, selLayer, trackLayer, mini, miniLayer, miniSel;
   function baseLayers() {
     return {
@@ -429,16 +431,23 @@
     selLayer = L.layerGroup().addTo(map);
     const Ctl = L.Control.extend({ onAdd() {
       const d = L.DomUtil.create("div", "leaflet-bar map-toggle");
-      d.innerHTML = `<b>Map options</b><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="trkToggle" checked> Patrol tracks</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button>`;
+      d.innerHTML = `<b class="mt-h">Map options</b><div class="mt-body"><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button></div>`;
       L.DomEvent.disableClickPropagation(d); return d;
     } });
     map.addControl(new Ctl({ position: "topleft" }));
     $("#repToggle").addEventListener("change", (e) => { state.showReports = e.target.checked; renderMaps(false); });
-    $("#trkToggle").addEventListener("change", (e) => { state.showTracks = e.target.checked; renderMaps(false); });
     $("#lblToggle").addEventListener("change", (e) => { state.labels = e.target.checked; renderMaps(false); });
     $("#radToggle").addEventListener("change", (e) => { state.noRadius = !e.target.checked; drawSelection(false); });
     $("#selClear").addEventListener("click", () => { state.selKey = null; renderMaps(false); });
     initKml();
+    // phones: panels start closed (tap the heading to open) so they do not cover the map
+    const small = window.matchMedia("(max-width: 760px)").matches;
+    document.querySelectorAll("#map .map-toggle").forEach((c) => {
+      c.classList.toggle("open", !small);
+      c.querySelector(".mt-h").addEventListener("click", () => c.classList.toggle("open"));
+    });
+    $("#mapNote").classList.toggle("collapsed", small);
+    $("#mapNote").addEventListener("click", (e) => { if (e.target.closest("[data-lgtoggle]")) $("#mapNote").classList.toggle("collapsed"); });
     mini = L.map("miniMap", { scrollWheelZoom: false }).setView(CFG.mapCenter, CFG.mapZoom);
     baseLayers()["Google Satellite (labels)"].addTo(mini);
     miniLayer = L.layerGroup().addTo(mini);
@@ -481,30 +490,29 @@
     campLayer.clearLayers(); repLayer.clearLayers(); miniLayer.clearLayers(); trackLayer.clearLayers();
     const pts = [];
     state.fCamps.filter((c) => c.hasCoord).forEach((c) => {
-      const m = L.marker([c.lat, c.lon], { icon: campIcon(c), zIndexOffset: c.key === selectedKey() ? 2000 : 500 }).bindPopup(() => campPopup(c), { maxWidth: 380, minWidth: 300 });
+      const m = L.marker([c.lat, c.lon], { icon: campIcon(c), zIndexOffset: c.key === selectedKey() ? 2000 : 500 }).bindPopup(() => campPopup(c), POP());
       m.on("click", () => { if (state.selKey !== c.key) { state.selKey = c.key; renderMaps(false); drawSelection(false); } });
       m.bindTooltip(esc(c.camp) + ` · ${st(c).n} reports`);
       campLayer.addLayer(m); pts.push([c.lat, c.lon]);
       miniLayer.addLayer(L.circleMarker([c.lat, c.lon], { radius: 7, weight: 2, color: "#fff", fillColor: st(c).n ? "#2e7d32" : "#c62828", fillOpacity: 0.95 }).bindTooltip(esc(c.camp)));
     });
-    if (state.showTracks !== false) state.fReports.filter((r) => r.track.length > 1).forEach((r) => {
+    if (state.showTracks === true) state.fReports.filter((r) => r.track.length > 1).forEach((r) => {
       const pl = L.polyline(r.track, { color: "#e040fb", weight: 4, opacity: 0.9 });
-      pl.bindPopup(() => repPopup(r), { maxWidth: 380, minWidth: 300 }).bindTooltip(`🧭 ${esc(r.camp)} · ${esc(fmtDay(r.day))} · ${esc(r.employee)} · ${r.trackKm.toFixed(2)} km`, { sticky: true });
+      pl.bindPopup(() => repPopup(r), POP()).bindTooltip(`🧭 ${esc(r.camp)} · ${esc(fmtDay(r.day))} · ${esc(r.employee)} · ${r.trackKm.toFixed(2)} km`, { sticky: true });
       trackLayer.addLayer(pl); trackLayer.addLayer(L.circleMarker(r.track[0], { radius: 5, color: "#fff", weight: 2, fillColor: "#2e7d32", fillOpacity: 1, interactive: false }));
       r.track.forEach((p) => pts.push(p));
     });
     if (state.showReports) state.fReports.filter((r) => r.hasCoord).forEach((r) => {
       const m = L.circleMarker([r.lat, r.lon], { radius: 6, weight: 2, color: r.dist > ALERT_KM ? "#c62828" : "#fff", fillColor: "#ef8a17", fillOpacity: 0.95 });
-      m.bindPopup(() => repPopup(r), { maxWidth: 380, minWidth: 300 }).bindTooltip(esc(r.camp) + " · " + esc(fmtDay(r.day)) + " · " + esc(r.employee));
+      m.bindPopup(() => repPopup(r), POP()).bindTooltip(esc(r.camp) + " · " + esc(fmtDay(r.day)) + " · " + esc(r.employee));
       repLayer.addLayer(m); pts.push([r.lat, r.lon]);
     });
     const noCoord = state.fCamps.filter((c) => !c.hasCoord).length, rc = reporting().length;
-    $("#mapNote").innerHTML = `<div class="lg-title">Legend</div><div class="lg-body">
+    $("#mapNote").innerHTML = `<div class="lg-title" data-lgtoggle>Legend <span class="lg-car"></span></div><div class="lg-body">
       <div class="lgx"><span class="camp-dot ok">⛺</span> Basecamp reporting (${rc})</div>
       <div class="lgx"><span class="camp-dot no">⛺</span> Basecamp not reporting (${state.fCamps.length - rc})</div>
       <div class="lgx"><span class="rep-dot"></span> Report photo location (${state.fReports.filter((r) => r.hasCoord).length})</div>
       <div class="lgx"><span class="rep-dot far"></span> Photo taken &gt; ${ALERT_KM} km from basecamp</div>
-      <div class="lgx"><span class="trk-line"></span> Patrol track (${state.fReports.filter((r) => r.track.length > 1).length})</div>
       ${noCoord ? `<div class="warn">${noCoord} basecamp(s) without coordinates</div>` : ""}
       <div class="muted small">Period: ${esc(periodText())}</div></div>`;
     state.lastBounds = pts.length ? L.latLngBounds(pts) : null;
@@ -631,9 +639,9 @@
   function initKml() {
     const Ctl = L.Control.extend({ onAdd() {
       const d = L.DomUtil.create("div", "leaflet-bar map-toggle kml-ctl");
-      d.innerHTML = `<b>Boundary layers (KML)</b>
+      d.innerHTML = `<b class="mt-h">Boundary layers (KML)</b><div class="mt-body">
         <label class="btn sm kml-up">📂 Upload KML / KMZ<input type="file" id="kmlFile" accept=".kml,.kmz" multiple hidden></label>
-        <div id="kmlList"></div><div id="kmlMsg" class="small"></div>`;
+        <div id="kmlList"></div><div id="kmlMsg" class="small"></div></div>`;
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d;
     } });
     map.addControl(new Ctl({ position: "topleft" }));
@@ -1139,13 +1147,13 @@
   function locateReport(r) {
     if (!r || !r.hasCoord || !map) return;
     switchView("map");
-    setTimeout(() => { map.setView([r.lat, r.lon], 16); L.popup({ maxWidth: 380 }).setLatLng([r.lat, r.lon]).setContent(repPopup(r)).openOn(map); }, 120);
+    setTimeout(() => { map.setView([r.lat, r.lon], 16); L.popup(POP()).setLatLng([r.lat, r.lon]).setContent(repPopup(r)).openOn(map); }, 120);
   }
   function locateCamp(c) {
     if (!c || !c.hasCoord || !map) return;
     switchView("map");
     state.selKey = c.key; renderMaps(false);
-    setTimeout(() => { drawSelection(true); L.popup({ maxWidth: 380, offset: [0, -40] }).setLatLng([c.lat, c.lon]).setContent(campPopup(c)).openOn(map); }, 150);
+    setTimeout(() => { drawSelection(true); L.popup(Object.assign(POP(), { offset: [0, -40] })).setLatLng([c.lat, c.lon]).setContent(campPopup(c)).openOn(map); }, 150);
   }
   function openLightbox(img) {
     const lb = $("#lightbox"), li = lb.querySelector("img");

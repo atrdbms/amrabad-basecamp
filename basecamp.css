@@ -92,3 +92,17 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 .cam-shoot { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: #ef8a17; box-shadow: 0 0 0 3px #0008; }
 .cam-shoot:active { transform: scale(.94); }
 .trk-line { width: 22px; height: 4px; border-radius: 2px; background: #e040fb; margin: 0 2px; }
+
+/* map panels: tap heading to open/close (closed by default on phones) */
+.map-toggle .mt-h { cursor: pointer; user-select: none; }
+.map-toggle .mt-h::after { content: " ▸"; color: var(--g700); }
+.map-toggle.open .mt-h::after { content: " ▾"; }
+.map-toggle:not(.open) .mt-body { display: none; }
+.map-toggle:not(.open) .mt-h { margin: 0; }
+.map-legend .lg-title { cursor: pointer; user-select: none; }
+.map-legend .lg-car::after { content: "▾"; }
+.map-legend.collapsed .lg-car::after { content: "▸"; }
+@media (max-width: 760px) {
+  .map-toggle { max-width: 62vw; }
+  .map-legend { width: auto; max-width: 70vw; right: 8px; bottom: 22px; }
+}
