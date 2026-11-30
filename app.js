@@ -431,12 +431,13 @@
     selLayer = L.layerGroup().addTo(map);
     const Ctl = L.Control.extend({ onAdd() {
       const d = L.DomUtil.create("div", "leaflet-bar map-toggle");
-      d.innerHTML = `<b class="mt-h">Map options</b><div class="mt-body"><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button></div>`;
+      d.innerHTML = `<b class="mt-h">Map options</b><div class="mt-body"><label><input type="checkbox" id="repToggle" checked> Report photo locations</label><label><input type="checkbox" id="lblToggle"> Basecamp names</label><b class="mt-sub">Boundaries</b><label><input type="checkbox" data-bnd="ranges"> Range boundaries</label><label><input type="checkbox" data-bnd="beats"> Beat boundaries</label><label><input type="checkbox" data-bnd="compartments"> Compartment boundaries</label><div class="small muted" id="bndMsg"></div><b class="mt-sub">Other</b><label><input type="checkbox" id="radToggle" checked> ${RADIUS_KM} km circle on selected basecamp</label><button class="btn sm" id="selClear" hidden>✖ Clear selection</button></div>`;
       L.DomEvent.disableClickPropagation(d); return d;
     } });
     map.addControl(new Ctl({ position: "topleft" }));
     $("#repToggle").addEventListener("change", (e) => { state.showReports = e.target.checked; renderMaps(false); });
     $("#lblToggle").addEventListener("change", (e) => { state.labels = e.target.checked; renderMaps(false); });
+    initBoundaries();
     $("#radToggle").addEventListener("change", (e) => { state.noRadius = !e.target.checked; drawSelection(false); });
     $("#selClear").addEventListener("click", () => { state.selKey = null; renderMaps(false); });
     initKml();
@@ -629,6 +630,71 @@
     if (!opts.noZoom) map.fitBounds(layer.getBounds(), { maxZoom: 15 });
     if (!opts.fixed && !opts.restored) { try { const saved = JSON.parse(localStorage.getItem("atr_bc_kml") || "[]"); saved.push({ name, text }); localStorage.setItem("atr_bc_kml", JSON.stringify(saved)); } catch (e) { /* too large to remember */ } }
     renderKmlList();
+  }
+  // ---------- built-in boundary layers (layers/*.geojson, simplified from the ATR KML files) ----------
+  const BND = {
+    ranges: { file: "layers/ranges.geojson", color: "#ffeb3b", weight: 3, label: (p) => `${p.RANGE} Range`, rows: ["DIVISION", "CIRCLE"] },
+    beats: { file: "layers/beats.geojson", color: "#00e5ff", weight: 1.5, label: (p) => `${p.BEAT} Beat`, rows: ["SECTION", "AREA_HA_BE"] },
+    compartments: { file: "layers/compartments.geojson", color: "#ff9800", weight: 1, label: (p) => `Compartment ${p.COMP_NEW}`, rows: ["BLOCK"] },
+  };
+  const BND_NAMES = { COMP_NEW: "Compartment", AREA_HA_BE: "Area (ha)" };
+  let bndRenderer;
+  function bndPopup(def, p) {
+    return `<b>${esc(def.label(p))}</b><table class="bnd-tab">${def.rows.filter((k) => p[k] && p[k] !== "0").map((k) => `<tr><td>${esc(BND_NAMES[k] || k[0] + k.slice(1).toLowerCase())}</td><td>${esc(p[k])}</td></tr>`).join("")}</table>`;
+  }
+  async function showBoundary(key, on) {
+    const def = BND[key];
+    if (!on) { if (def.layer) map.removeLayer(def.layer); return; }
+    if (!def.layer) {
+      $("#bndMsg").textContent = "Loading…";
+      try {
+        const gj = await fetch(def.file + "?v=1").then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+        bndRenderer = bndRenderer || L.canvas({ padding: 0.3 });   // one canvas for all lines: fast on phones
+        def.feats = gj.features.map((f) => ({ p: f.properties, polys: f.geometry.coordinates, bb: bbox(f.geometry.coordinates) }));
+        def.layer = L.geoJSON(gj, { renderer: bndRenderer, interactive: false,
+          style: { color: def.color, weight: def.weight, fill: false, opacity: 0.95 } });
+        $("#bndMsg").textContent = "";
+      } catch (e) { $("#bndMsg").textContent = "Could not load the boundary layer."; return; }
+    }
+    if ($(`[data-bnd="${key}"]`).checked) def.layer.addTo(map);
+  }
+  function bbox(polys) {
+    let a = 180, b = 90, c = -180, d = -90;
+    polys.forEach((pg) => pg[0].forEach(([x, y]) => { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }));
+    return [a, b, c, d];
+  }
+  function inRing(x, y, r) {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const inPolys = (x, y, polys) => polys.some((pg) => inRing(x, y, pg[0]) && !pg.slice(1).some((h) => inRing(x, y, h)));
+  // tap on the map: one popup naming the range / beat / compartment under the finger (visible layers only)
+  function boundaryClick(e) {
+    const x = e.latlng.lng, y = e.latlng.lat, parts = [];
+    ["ranges", "beats", "compartments"].forEach((k) => {
+      const def = BND[k];
+      if (!def.layer || !map.hasLayer(def.layer)) return;
+      const f = def.feats.find((t) => x >= t.bb[0] && x <= t.bb[2] && y >= t.bb[1] && y <= t.bb[3] && inPolys(x, y, t.polys));
+      if (f) parts.push(bndPopup(def, f.p));
+    });
+    if (parts.length) L.popup(POP()).setLatLng(e.latlng).setContent(parts.join("<hr class=\"bnd-hr\">")).openOn(map);
+  }
+  function initBoundaries() {
+    map.on("click", boundaryClick);
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem("atr_bc_bnd") || '{"ranges":true}'); } catch (e) { /* ignore */ }
+    document.querySelectorAll("[data-bnd]").forEach((cb) => {
+      cb.checked = !!saved[cb.dataset.bnd];
+      cb.addEventListener("change", () => {
+        saved[cb.dataset.bnd] = cb.checked;
+        try { localStorage.setItem("atr_bc_bnd", JSON.stringify(saved)); } catch (e) { /* ignore */ }
+        showBoundary(cb.dataset.bnd, cb.checked);
+      });
+      if (cb.checked) showBoundary(cb.dataset.bnd, true);
+    });
   }
   function renderKmlList() {
     $("#kmlList").innerHTML = kmlLayers.length ? kmlLayers.map((k) => `<div class="kml-item">

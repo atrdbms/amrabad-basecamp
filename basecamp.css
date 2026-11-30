@@ -106,3 +106,6 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
   .map-toggle { max-width: 62vw; }
   .map-legend { width: auto; max-width: 70vw; right: 8px; bottom: 22px; }
 }
+.map-toggle .mt-sub { display: block; margin-top: 6px; font-size: 11px; color: var(--g700); text-transform: uppercase; letter-spacing: .04em; }
+.bnd-tab td { padding: 1px 6px 1px 0; font-size: 12px; } .bnd-tab td:first-child { color: #666; }
+.bnd-hr { border: 0; border-top: 1px solid #ddd; margin: 6px 0; }
