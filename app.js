@@ -987,10 +987,20 @@
   // Inside the ATR-DBMS Android app the track is recorded by the app itself, so it keeps
   // recording with the screen locked or another app open. In a browser the page records it.
   const NATIVE = window.ATRApp && typeof window.ATRApp.startTracking === "function" ? window.ATRApp : null;
-  function syncNative() {
+  let nGen = -1;
+  function syncNative(force) {
     if (!NATIVE) return;
-    let s; try { s = JSON.parse(NATIVE.getTrack()); } catch (e) { return; }
-    const pts = Array.isArray(s.pts) ? s.pts : [], changed = !!s.on !== tr.on || pts.length !== tr.pts.length;
+    if (!force && !document.querySelector("#view-entry.active")) return;   // only while Add Report is open
+    let s;
+    try {
+      // fetch only the new points (fast on long patrols); older app builds return the whole track
+      s = JSON.parse(NATIVE.getTrackSince ? NATIVE.getTrackSince(nGen === -1 ? 0 : tr.pts.length, nGen) : NATIVE.getTrack());
+    } catch (e) { return; }
+    const add = Array.isArray(s.pts) ? s.pts : [];
+    let pts = tr.pts;
+    if (s.gen === undefined || s.gen !== nGen || s.from === 0) pts = add; else if (add.length) pts = pts.concat(add);
+    nGen = s.gen === undefined ? -1 : s.gen;
+    const changed = !!s.on !== tr.on || pts.length !== tr.pts.length;
     tr.on = !!s.on; tr.pts = pts;
     if (Array.isArray(s.last) && s.last[3] > (en.gpsAt || 0)) { en.lat = s.last[0]; en.lon = s.last[1]; en.acc = s.last[2]; en.gpsAt = s.last[3]; showGps(); }
     if (changed) drawTrack();
@@ -1008,7 +1018,7 @@
     keepAwake(); drawTrack();
   }
   function stopTrack() {
-    if (NATIVE) { NATIVE.stopTracking(); syncNative(); tr.on = false; drawTrack(); return; }
+    if (NATIVE) { NATIVE.stopTracking(); syncNative(true); tr.on = false; drawTrack(); return; }
     if (tr.watch != null) navigator.geolocation.clearWatch(tr.watch);
     tr.watch = null; tr.on = false; saveTrack();
     if (tr.wake) { tr.wake.release().catch(() => {}); tr.wake = null; }
@@ -1016,7 +1026,7 @@
   }
   function clearTrack(silent) {
     if (!silent && tr.pts.length > 1 && !window.confirm("Clear the recorded track?")) return;
-    if (NATIVE) { NATIVE.clearTracking(); tr.on = false; tr.pts = []; drawTrack(); return; }
+    if (NATIVE) { NATIVE.clearTracking(); tr.on = false; tr.pts = []; nGen = -1; drawTrack(); return; }
     stopTrack(); tr.pts = []; saveTrack(); drawTrack();
   }
   function fmtDur(ms) { const m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
@@ -1035,10 +1045,16 @@
       tr.line = L.polyline([], { color: "#e040fb", weight: 4 }).addTo(tr.map);
       tr.here = L.circleMarker([0, 0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1e88e5", fillOpacity: 1 }).addTo(tr.map);
     }
-    const ll = tr.pts.map((p) => [p[0], p[1]]);
-    tr.line.setLatLngs(ll); tr.here.setLatLng(ll[n - 1]);
-    tr.map.invalidateSize();
-    if (n === 1) tr.map.setView(ll[0], 16); else tr.map.fitBounds(tr.line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+    // add only new points to the line; refit the view only when the walker leaves it
+    const drawn = tr.drawn || 0;
+    if (n < drawn || !drawn) tr.line.setLatLngs(tr.pts.map((p) => [p[0], p[1]]));
+    else for (let i = drawn; i < n; i++) tr.line.addLatLng([tr.pts[i][0], tr.pts[i][1]]);
+    const here = [tr.pts[n - 1][0], tr.pts[n - 1][1]];
+    tr.here.setLatLng(here);
+    if (!drawn || n < drawn || box.offsetWidth !== tr.w) { tr.map.invalidateSize(); tr.w = box.offsetWidth; }
+    if (n === 1) tr.map.setView(here, 16);
+    else if (!drawn || n < drawn || !tr.map.getBounds().pad(-0.1).contains(here)) tr.map.fitBounds(tr.line.getBounds(), { padding: [20, 20], maxZoom: 17 });
+    tr.drawn = n;
   }
   // Douglas–Peucker (in degrees) so a long track still fits in one sheet cell
   function simplify(pts, tol) {
@@ -1077,8 +1093,8 @@
     if (NATIVE) {
       $("#trNote").innerHTML = "Recording continues in the background – you can lock the screen or use other apps. A <b>Patrol track</b> notification shows while it records. The track is saved as KML in the sheet's <b>kml</b> column when you submit.";
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNative(); });
-      setInterval(() => { if (document.visibilityState === "visible") syncNative(); }, 3000);
-      syncNative(); drawTrack();
+      setInterval(() => { if (document.visibilityState === "visible") syncNative(); }, 4000);
+      syncNative(true); drawTrack();
       return;
     }
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
