@@ -1031,6 +1031,7 @@
   }
   function fmtDur(ms) { const m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
   function drawTrack() {
+    if (!$("#trStart")) return;            // patrol track removed from the form (30 Nov 2026)
     const n = tr.pts.length, dist = n > 1 ? pathKm(tr.pts) : 0, dur = n > 1 ? tr.pts[n - 1][2] - tr.pts[0][2] : 0;
     $("#trStart").hidden = tr.on; $("#trStart").textContent = n > 1 ? "▶ Continue track" : "▶ Start track";
     $("#trStop").hidden = !tr.on; $("#trClear").hidden = tr.on || !n;
@@ -1087,6 +1088,11 @@
       `<Placemark><name>End ${x(t1.toLocaleTimeString("en-GB"))}</name><Point><coordinates>${coord(pts[pts.length - 1])}</coordinates></Point></Placemark></Document></kml>`;
   }
   function initTrack() {
+    if (!$("#enTrack")) {                   // patrol track removed: stop a recording left running in the app
+      tr.on = false; tr.pts = [];
+      try { if (NATIVE) NATIVE.clearTracking(); localStorage.removeItem(TRACK_KEY); } catch (e) { /* ignore */ }
+      return;
+    }
     $("#trStart").addEventListener("click", () => startTrack(tr.pts.length > 0));
     $("#trStop").addEventListener("click", stopTrack);
     $("#trClear").addEventListener("click", () => clearTrack(false));
