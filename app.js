@@ -984,7 +984,21 @@
     saveTrack(); drawTrack();
   }
   async function keepAwake() { try { if (tr.on && navigator.wakeLock && !tr.wake) { tr.wake = await navigator.wakeLock.request("screen"); tr.wake.addEventListener("release", () => (tr.wake = null)); } } catch (e) { /* not supported */ } }
+  // Inside the ATR-DBMS Android app the track is recorded by the app itself, so it keeps
+  // recording with the screen locked or another app open. In a browser the page records it.
+  const NATIVE = window.ATRApp && typeof window.ATRApp.startTracking === "function" ? window.ATRApp : null;
+  function syncNative() {
+    if (!NATIVE) return;
+    let s; try { s = JSON.parse(NATIVE.getTrack()); } catch (e) { return; }
+    const pts = Array.isArray(s.pts) ? s.pts : [], changed = !!s.on !== tr.on || pts.length !== tr.pts.length;
+    tr.on = !!s.on; tr.pts = pts;
+    if (Array.isArray(s.last) && s.last[3] > (en.gpsAt || 0)) { en.lat = s.last[0]; en.lon = s.last[1]; en.acc = s.last[2]; en.gpsAt = s.last[3]; showGps(); }
+    if (changed) drawTrack();
+    if (s.status === "denied") $("#trStats").textContent = "Location permission is blocked – allow Location for the ATR-DBMS app.";
+    else if (s.status === "nogps" && tr.on) $("#trStats").textContent = "GPS is off – turn on Location in the phone settings.";
+  }
   function startTrack(resume) {
+    if (NATIVE) { NATIVE.startTracking(!!resume); tr.on = true; if (!resume) tr.pts = []; drawTrack(); setTimeout(syncNative, 800); return; }
     if (!navigator.geolocation) { $("#trStats").textContent = "GPS is not available on this device."; return; }
     if (!resume) tr.pts = [];
     tr.on = true; saveTrack();
@@ -994,6 +1008,7 @@
     keepAwake(); drawTrack();
   }
   function stopTrack() {
+    if (NATIVE) { NATIVE.stopTracking(); syncNative(); tr.on = false; drawTrack(); return; }
     if (tr.watch != null) navigator.geolocation.clearWatch(tr.watch);
     tr.watch = null; tr.on = false; saveTrack();
     if (tr.wake) { tr.wake.release().catch(() => {}); tr.wake = null; }
@@ -1001,6 +1016,7 @@
   }
   function clearTrack(silent) {
     if (!silent && tr.pts.length > 1 && !window.confirm("Clear the recorded track?")) return;
+    if (NATIVE) { NATIVE.clearTracking(); tr.on = false; tr.pts = []; drawTrack(); return; }
     stopTrack(); tr.pts = []; saveTrack(); drawTrack();
   }
   function fmtDur(ms) { const m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
@@ -1058,6 +1074,13 @@
     $("#trStart").addEventListener("click", () => startTrack(tr.pts.length > 0));
     $("#trStop").addEventListener("click", stopTrack);
     $("#trClear").addEventListener("click", () => clearTrack(false));
+    if (NATIVE) {
+      $("#trNote").innerHTML = "Recording continues in the background – you can lock the screen or use other apps. A <b>Patrol track</b> notification shows while it records. The track is saved as KML in the sheet's <b>kml</b> column when you submit.";
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNative(); });
+      setInterval(() => { if (document.visibilityState === "visible") syncNative(); }, 3000);
+      syncNative(); drawTrack();
+      return;
+    }
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
     try { const s = JSON.parse(localStorage.getItem(TRACK_KEY) || "{}"); tr.pts = Array.isArray(s.pts) ? s.pts : []; if (s.on) startTrack(true); } catch (e) { /* ignore */ }
     drawTrack();
