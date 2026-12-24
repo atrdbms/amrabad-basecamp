@@ -116,3 +116,29 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 .lightbox { touch-action: pinch-zoom; }
 .lightbox img { max-width: 96vw; max-height: 80vh; object-fit: contain; }
 .lightbox > .lb-close { top: max(10px, env(safe-area-inset-top)); right: 12px; width: 48px; height: 48px; line-height: 44px; border-radius: 50%; background: #0008; font-size: 32px; }
+
+/* edit / delete a saved report */
+.row-act { white-space: nowrap; }
+.row-act .ed-btn { min-height: 36px; padding: 4px 10px; font: inherit; font-weight: 600; color: var(--g700); }
+.row-act .ed-btn + .ed-btn { margin-left: 6px; }
+.row-act .ed-btn:hover { color: #fff; }
+.row-act .ed-btn.del { color: #b3261e; border-color: #e3b5b1; }
+.row-act .ed-btn.del:hover { background: #b3261e; color: #fff; }
+.modal { z-index: 2900; }  /* below the full-size photo */
+.modal-box.ed-box { width: min(600px, 94vw); max-height: 92vh; overflow-y: auto; }
+.modal-h .ed-btn { min-width: 40px; min-height: 40px; }
+.ed-box p { margin: 0 0 10px; }
+.ed-sum { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafcf8; }
+.ed-box .ed-note { margin: 8px 0 10px; }
+.ed-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ed-grid input, .ed-grid select { width: 100%; min-width: 0; }
+@media (max-width: 480px) { .ed-grid { grid-template-columns: minmax(0, 1fr); } }
+.ed-sum th { text-align: left; padding: 2px 12px 2px 0; color: var(--muted); font-weight: 600; white-space: nowrap; vertical-align: top; }
+.ed-box img.ed-pic { width: 90px; height: 110px; object-fit: cover; border-radius: 6px; cursor: zoom-in; flex: none; }
+.ed-pass { margin-top: 12px; }
+.ed-pass input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; padding: 9px 10px; border: 1px solid #c8d1c2; border-radius: 6px; min-height: 44px; }
+#edMsg { min-height: 20px; margin-top: 8px; }
+.ed-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.ed-foot .btn { min-height: 44px; }
+.btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.btn.danger:hover { background: #8c1d17; }
