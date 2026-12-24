@@ -89,7 +89,6 @@ html, body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Ro
 .card-link { font-size: 12px; color: var(--or-d); text-decoration: none; }
 .chart-box { position: relative; height: 270px; padding: 10px 12px; }
 .chart-box.tall { height: 320px; }
-#miniMap { height: 320px; }
 .card.flush .table-wrap { border: 0; }
 .pad { padding: 12px 14px; }
 
