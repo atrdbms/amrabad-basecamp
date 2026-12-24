@@ -142,3 +142,27 @@ table.register td:nth-last-child(-n+2) { font-weight: 700; background: #eef4ea; 
 .ed-foot .btn { min-height: 44px; }
 .btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 .btn.danger:hover { background: #8c1d17; }
+
+/* hide filter: the bar folds to one line that still shows the applied filters */
+.fb-hide { margin-left: auto; white-space: nowrap; }
+.filterbar .fb-applied { flex: 1 1 0; min-width: 0; align-self: center; }
+.filter-off .filterbar { align-items: center; padding-top: 6px; padding-bottom: 6px; }
+.filter-off .fb-fields, .filter-off .fb-extra { display: none; }
+.filter-off .fb-title { align-self: center; padding: 6px 12px; }
+.filter-off #map { height: max(480px, calc(100vh - 250px)); }
+
+/* map buttons: full screen, and the filter while in full screen */
+.map-view button { display: block; width: 100%; min-height: 36px; padding: 6px 12px; border: 0; background: #fff; color: var(--g800); font: 700 12px/1.3 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.map-view button:hover { background: var(--g100); }
+.map-view button + button { border-top: 1px solid var(--line); }
+body:not(.map-full) #mapFilterBtn { display: none; }
+
+/* full screen map: everything but the map (and the filter, when opened) goes away */
+body.map-full { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+.map-full .gov-strip, .map-full .masthead, .map-full .menubar, .map-full .fb-hide, .map-full .content > :not(#view-map), .map-full.filter-off .filterbar { display: none; }
+.map-full .filterbar { position: static; flex: none; max-height: 55%; overflow-y: auto; }
+.map-full .layout { flex: 1; min-height: 0; }
+.map-full .content { height: 100%; padding: 0; }
+.map-full #view-map.active { height: 100%; margin: 0; }
+.map-full #map { height: 100%; min-height: 0; border-radius: 0; }
+@media (max-width: 760px) { .map-view button { min-height: 44px; } }
