@@ -400,8 +400,8 @@
   const distTxt = (r) => (isFinite(r.dist) ? (r.dist > ALERT_KM ? `<span class="badge no">${r.dist.toFixed(2)} km</span>` : `${r.dist.toFixed(2)} km`) : "");
   function renderLatest() {
     const list = state.fReports.slice(-10).reverse();
-    $("#latest").innerHTML = list.length ? `<table class="data"><thead><tr><th>Date</th><th>Time</th><th>Basecamp</th><th>Range</th><th>Beat</th><th>Employee</th><th>Designation</th><th>From camp</th><th>Photo</th></tr></thead><tbody>${
-      list.map((r) => `<tr data-i="${r.i}" class="go"><td>${esc(fmtDay(r.day))}</td><td>${esc(r.time)}</td><td><b>${esc(r.camp)}</b></td><td>${esc(r.range)}</td><td>${esc(r.beat)}</td><td>${esc(r.employee)}</td><td>${esc(r.designation)}</td><td>${distTxt(r)}</td><td>${r.photos[0] ? imgTag(r.photos[0], "rthumb") : '<span class="badge no">No</span>'}</td></tr>`).join("")}</tbody></table>`
+    $("#latest").innerHTML = list.length ? `<table class="data"><thead><tr><th>Date</th><th>Time</th><th>Basecamp</th><th>Range</th><th>Beat</th><th>Employee</th><th>Designation</th><th>From camp</th><th>Photo</th><th>Edit / Delete</th></tr></thead><tbody>${
+      list.map((r) => `<tr data-i="${r.i}" class="go"><td>${esc(fmtDay(r.day))}</td><td>${esc(r.time)}</td><td><b>${esc(r.camp)}</b></td><td>${esc(r.range)}</td><td>${esc(r.beat)}</td><td>${esc(r.employee)}</td><td>${esc(r.designation)}</td><td>${distTxt(r)}</td><td>${r.photos[0] ? imgTag(r.photos[0], "rthumb") : '<span class="badge no">No</span>'}</td><td class="row-act">${rowActs(r)}</td></tr>`).join("")}</tbody></table>`
       : `<p class="muted pad">No reports for this selection.</p>`;
   }
 
@@ -857,8 +857,8 @@
     else list.reverse();
     $("#recCount").textContent = `${list.length} of ${state.reports.length} reports`;
     const th = (h, l) => `<th class="sortable" data-h="${esc(h)}">${esc(l || h)}${state.sortKey === h ? (state.sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
-    $("#recordsTable").innerHTML = `<table class="data"><thead><tr>${H.map((h) => th(h)).join("")}${th("__dist", "From camp")}</tr></thead><tbody>${
-      list.map((r) => `<tr class="go" data-i="${r.i}">${H.map((h) => `<td>${h === pc && r.photos[0] ? imgTag(r.photos[0], "rthumb") : h === state.col.kml ? trackTxt(r) : esc(r.raw[h])}</td>`).join("")}<td>${distTxt(r)}</td></tr>`).join("")}</tbody></table>`;
+    $("#recordsTable").innerHTML = `<table class="data"><thead><tr>${H.map((h) => th(h)).join("")}${th("__dist", "From camp")}<th>Edit / Delete</th></tr></thead><tbody>${
+      list.map((r) => `<tr class="go" data-i="${r.i}">${H.map((h) => `<td>${h === pc && r.photos[0] ? imgTag(r.photos[0], "rthumb") : h === state.col.kml ? trackTxt(r) : esc(r.raw[h])}</td>`).join("")}<td>${distTxt(r)}</td><td class="row-act">${rowActs(r)}</td></tr>`).join("")}</tbody></table>`;
   }
 
   // ---------- export ----------
@@ -1046,6 +1046,76 @@
     } catch (err) {
       entryMsg("Not saved: " + err.message + ". Check the internet connection and try again.", true);
     } finally { $("#enSave").disabled = false; }
+  }
+  // ---------- edit / delete a saved report (office password) ----------
+  // Delete asks twice: first check the report, then enter the office password.
+  // Edit changes only the employee name and designation.
+  const rowActs = (r) => (CFG.entryApiUrl && r.id ? `<button type="button" class="ed-btn" data-edit="${r.i}" title="Edit report #${esc(r.id)}">✏ Edit</button><button type="button" class="ed-btn del" data-del="${r.i}" title="Delete report #${esc(r.id)}">🗑 Delete</button>` : "");
+  const ed = { r: null, mode: "", busy: false };
+  const edMsg = (t, err) => { const m = $("#edMsg"); if (m) { m.textContent = t; m.className = "small" + (err ? " err" : ""); } };
+  function closeEd() { if (ed.busy) return; ed.r = null; $("#edModal").hidden = true; $("#edBox").innerHTML = ""; }
+  function openEd(title, body, foot) {
+    $("#edBox").innerHTML = `<div class="modal-h"><span id="edTitle">${title}</span><button type="button" class="ed-btn" data-edclose aria-label="Close">✕</button></div>${body}<div id="edMsg" class="small" role="alert"></div><div class="ed-foot"><button type="button" class="btn" data-edclose>Cancel</button>${foot}</div>`;
+    $("#edModal").hidden = false;
+  }
+  function edSummary(r, noStaff) {
+    const row = (l, v) => (v ? `<tr><th>${l}</th><td>${esc(v)}</td></tr>` : "");
+    return `<div class="ed-sum"><table>${row("Report no.", r.id)}${row("Basecamp", r.camp)}${row("Range / Beat", [r.range, r.beat].filter(Boolean).join(" / "))}${noStaff ? "" : row("Employee", r.employee) + row("Designation", r.designation)}${row("Date", fmtDay(r.day))}${row("Time", r.time)}</table>${r.photos[0] ? imgTag(r.photos[0], "ed-pic", r.camp) : ""}</div>`;
+  }
+  const edPass = `<label class="ed-pass">Office password *<input type="password" id="edPass" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>`;
+  function askDelete(r, step) {
+    ed.r = r; ed.mode = step === 2 ? "delete" : "check";
+    if (step === 2) {
+      openEd("Delete report – step 2 of 2", `<p>Enter the office password to delete report <b>#${esc(r.id)}</b> of <b>${esc(r.camp)}</b>, ${esc(fmtDay(r.day))} ${esc(r.time)}.</p>${edPass}`, `<button type="submit" class="btn danger" id="edGo">🗑 Delete report</button>`);
+      $("#edPass").focus();
+    } else {
+      openEd("Delete report – step 1 of 2", `<p>Check that this is the report you want to delete.</p>${edSummary(r)}`, `<button type="submit" class="btn danger" id="edGo">Yes, this one →</button>`);
+      $("#edBox .ed-foot [data-edclose]").focus();
+    }
+  }
+  function askEdit(r) {
+    ed.r = r; ed.mode = "edit";
+    const des = uniq([r.designation, ...(CFG.designations || [])]);
+    openEd(`Edit report #${esc(r.id)}`, `${edSummary(r, true)}<p class="muted small ed-note">🔒 Only the employee name and designation can be changed.</p>
+      <div class="en-grid ed-grid">
+        <label class="en-f">Employee name *<input id="edEmp" maxlength="80" value="${esc(r.employee)}"></label>
+        <label class="en-f">Designation *<select id="edDesig">${des.map((d) => `<option ${d === r.designation ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></label>
+      </div>${edPass}`,
+      `<button type="submit" class="btn primary" id="edGo">✔ Save changes</button>`);
+    $("#edEmp").focus();
+  }
+  async function submitEd(ev) {
+    ev.preventDefault();
+    const r = ed.r; if (!r || ed.busy) return;
+    if (ed.mode === "check") return askDelete(r, 2);
+    const raw = (k) => (state.col[k] ? String(r.raw[state.col[k]] ?? "").trim() : "");
+    const req = { action: ed.mode === "edit" ? "editReport" : "deleteReport", id: r.id,
+      was: { Basecamp_Name: raw("camp"), Employee_name: raw("employee"), Picture_date: raw("date"), Time: raw("time") } };
+    if (ed.mode === "edit") {
+      const v = {}, emp = $("#edEmp").value.trim(), des = $("#edDesig").value;
+      if (!emp) return edMsg("Enter the employee name.", true);
+      if (emp !== r.employee) v.Employee_name = emp;
+      if (des !== r.designation) v.Designation = des;
+      if (!Object.keys(v).length) return edMsg("Nothing is changed yet.", true);
+      req.values = v;
+    }
+    req.password = $("#edPass").value;
+    if (!req.password) { $("#edPass").focus(); return edMsg("Enter the office password.", true); }
+    if (!navigator.onLine) return edMsg("No internet. Connect and try again.", true);
+    ed.busy = true; $("#edGo").disabled = true; edMsg(ed.mode === "edit" ? "Saving…" : "Deleting…");
+    let done = "", fail = "";
+    try {
+      const res = await fetch(CFG.entryApiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(req) });
+      const out = await res.json();
+      // the Android app keeps requests made without internet and sends them later
+      if (out.queued) done = `No internet: the ${ed.mode === "edit" ? "change" : "deletion"} of report #${r.id} will be sent when the internet is back.`;
+      else if (out.ok) done = ed.mode === "edit" ? `Report #${r.id} is updated.` : `Report #${r.id} is deleted.`;
+      else if (out.error === "Wrong PIN." || out.error === "Unknown action.") fail = "Edit and delete are not switched on yet. The sheet owner must update the Apps Script (see README → Edit and delete).";
+      else fail = out.error || "Not saved.";
+    } catch (err) { fail = "No answer from the Google Sheet. Press ↻ Sync to see whether it was saved, then try again."; }
+    ed.busy = false;
+    if (done) { closeEd(); toast(done); setTimeout(load, 2500); return; }
+    $("#edGo").disabled = false; edMsg(fail, true);
   }
   // ---------- patrol track (GPS path recorded in the Add Report form) ----------
   const tr = { on: false, pts: [], watch: null, wake: null, map: null, line: null, here: null };
@@ -1279,6 +1349,10 @@
     document.addEventListener("click", (e) => {
       if (e.target.classList.contains("pthumb")) { e.preventDefault(); e.stopPropagation(); openLightbox(e.target); return; }
       if (e.target.matches(".lightbox, .lb-close")) { $("#lightbox").hidden = true; return; }
+      if (e.target.closest("[data-edclose]") || e.target.id === "edModal") { closeEd(); return; }
+      const eb = e.target.closest("[data-edit]"), db = e.target.closest("[data-del]");
+      if (eb) { askEdit(state.reports[+eb.dataset.edit]); return; }
+      if (db) { askDelete(state.reports[+db.dataset.del], 1); return; }
       const kb = e.target.closest("[data-kml]");
       if (kb) { const r = state.reports[+kb.dataset.kml]; download(new Blob([r.raw[state.col.kml]], { type: "application/vnd.google-earth.kml+xml" }), `ATR_track_${r.id || r.i}_${r.camp.replace(/\W+/g, "_")}_${r.day}.kml`); return; }
       const cf = e.target.closest("[data-campf]");
@@ -1288,7 +1362,8 @@
       const tr = e.target.closest("tr.go[data-i]");
       if (tr) locateReport(state.reports[+tr.dataset.i]);
     });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#lightbox").hidden = true; });
+    document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!$("#lightbox").hidden) $("#lightbox").hidden = true; else closeEd(); });
+    $("#edBox").addEventListener("submit", submitEd);
     document.addEventListener("error", (e) => {
       const img = e.target;
       if (!(img instanceof HTMLImageElement) || !img.classList.contains("pthumb")) return;

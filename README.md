@@ -66,6 +66,19 @@ Menu **➕ Add Report** (direct link for staff: `https://atrdbms.github.io/amrab
 5. Copy the **Web app URL** (ends with `/exec`) and paste it into `config.js` → `entryApiUrl: "…"`, then commit `config.js`.
 If you change `Code.gs` later: Deploy → Manage deployments → ✏ → Version: New version → Deploy (the URL stays the same).
 
+## Edit and delete saved reports
+Each row in **Latest reports** (Dashboard) and in **Records** has **✏ Edit** and **🗑 Delete**.
+- **Edit** changes only the employee name and designation. The photo, basecamp, date, time and GPS can never be changed.
+  The office password is needed to save.
+- **Delete** has two steps: 1. check the report, 2. enter the office password. The row is moved to the tab
+  **BcampsDPR_Deleted** (made automatically) and its photo stays in Drive, so a mistake can be undone by copying the row back.
+- The office password is `OFFICE_PASSWORD` in the Apps Script. It is separate from the staff entry PIN and is checked by the
+  script, not by the website. Ten wrong tries stop edit and delete for 15 minutes.
+
+**To switch it on (sheet owner):** open the *ATR Basecamp Entry Service* project, note your current `ENTRY_PIN`, replace all
+the code with `apps-script/Code.gs`, put your `ENTRY_PIN` back, set your own `OFFICE_PASSWORD`, then
+Deploy → Manage deployments → ✏ → Version: New version → Deploy. The URL stays the same.
+
 ## Filters
 Year, Month, Division, Range, Section, Beat, Basecamp name, plus Date from / Date to, With / Without photo and
 search. Choose values and press **Apply**. Each list only shows values that exist for the other choices.
