@@ -408,7 +408,7 @@
   // ---------- maps ----------
   // popups fit the phone screen
   const POP = () => { const w = Math.min(380, window.innerWidth - 60); return { maxWidth: w, minWidth: Math.min(300, w), autoPanPadding: [10, 10] }; };
-  let map, campLayer, repLayer, selLayer, trackLayer, mini, miniLayer, miniSel;
+  let map, campLayer, repLayer, selLayer, trackLayer;
   function baseLayers() {
     return {
       "Google Satellite (labels)": L.tileLayer("https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { subdomains: "0123", maxZoom: 21, attribution: "Imagery © Google" }),
@@ -452,10 +452,6 @@
     });
     $("#mapNote").classList.toggle("collapsed", small);
     $("#mapNote").addEventListener("click", (e) => { if (e.target.closest("[data-lgtoggle]")) $("#mapNote").classList.toggle("collapsed"); });
-    mini = L.map("miniMap", { scrollWheelZoom: false }).setView(CFG.mapCenter, CFG.mapZoom);
-    baseLayers()["Google Satellite (labels)"].addTo(mini);
-    miniLayer = L.layerGroup().addTo(mini);
-    miniSel = L.layerGroup().addTo(mini);
   }
   function campIcon(c) {
     const s = st(c), cls = s.n ? "ok" : "no";
@@ -491,14 +487,13 @@
   }
   function renderMaps(fit) {
     if (!map) return;
-    campLayer.clearLayers(); repLayer.clearLayers(); miniLayer.clearLayers(); trackLayer.clearLayers();
+    campLayer.clearLayers(); repLayer.clearLayers(); trackLayer.clearLayers();
     const pts = [];
     state.fCamps.filter((c) => c.hasCoord).forEach((c) => {
       const m = L.marker([c.lat, c.lon], { icon: campIcon(c), zIndexOffset: c.key === selectedKey() ? 2000 : 500 }).bindPopup(() => campPopup(c), POP());
       m.on("click", () => { if (state.selKey !== c.key) { state.selKey = c.key; renderMaps(false); drawSelection(false); } });
       m.bindTooltip(esc(c.camp) + ` · ${st(c).n} reports`);
       campLayer.addLayer(m); pts.push([c.lat, c.lon]);
-      miniLayer.addLayer(L.circleMarker([c.lat, c.lon], { radius: 7, weight: 2, color: "#fff", fillColor: st(c).n ? "#2e7d32" : "#c62828", fillOpacity: 0.95 }).bindTooltip(esc(c.camp)));
     });
     if (state.showTracks === true) state.fReports.filter((r) => r.track.length > 1).forEach((r) => {
       const pl = L.polyline(r.track, { color: "#e040fb", weight: 4, opacity: 0.9 });
@@ -523,7 +518,7 @@
     const sel = selectedCamp();
     if (sel && fit) state.lastBounds = L.latLng(sel.lat, sel.lon).toBounds(RADIUS_KM * 2000 * 1.05);
     drawSelection(false);
-    if (fit && state.lastBounds) { state.fitMain = true; state.fitMini = true; fitVisible(); }
+    if (fit && state.lastBounds) { state.fitMain = true; fitVisible(); }
   }
   // Selected basecamp: chosen in the Basecamp name filter, or by clicking its pin / Map button.
   function selectedKey() {
@@ -533,7 +528,7 @@
   function selectedCamp() { const k = selectedKey(); const c = k && state.camps.find((x) => x.key === k); return c && c.hasCoord ? c : null; }
   function drawSelection(zoom) {
     if (!map) return;
-    selLayer.clearLayers(); miniSel.clearLayers();
+    selLayer.clearLayers();
     const c = selectedCamp();
     $("#selClear").hidden = !(c && !state.filters.camp);
     if (!c) return;
@@ -541,7 +536,6 @@
     if (!state.noRadius) {
       const style = { radius: r, color: "#ffd400", weight: 3, dashArray: "8 6", fillColor: "#ffd400", fillOpacity: 0.08, interactive: false };
       selLayer.addLayer(L.circle([c.lat, c.lon], style));
-      miniSel.addLayer(L.circle([c.lat, c.lon], style));
       // neighbouring basecamps inside the circle (shown even when the filter hides them)
       const shown = new Set(state.fCamps.map((x) => x.key));
       const near = state.camps.filter((x) => x.key !== c.key && x.hasCoord && km(c.lat, c.lon, x.lat, x.lon) <= RADIUS_KM);
@@ -555,13 +549,11 @@
       });
       state.nearList = near.map((x) => [x.camp, km(c.lat, c.lon, x.lat, x.lon)]).sort((p, q) => p[1] - q[1]);
     }
-    miniSel.addLayer(L.circleMarker([c.lat, c.lon], { radius: 11, color: "#ffd400", weight: 4, fill: false, interactive: false }));
     if (zoom) map.fitBounds(L.latLng(c.lat, c.lon).toBounds(r * 2.1));
   }
   function fitVisible() {
     if (!state.lastBounds) return;
     if ($("#view-map").classList.contains("active") && state.fitMain) { state.fitMain = false; map.invalidateSize(); map.fitBounds(state.lastBounds, { maxZoom: 15, padding: [30, 30] }); }
-    if ($("#view-dashboard").classList.contains("active") && state.fitMini) { state.fitMini = false; mini.invalidateSize(); mini.fitBounds(state.lastBounds, { maxZoom: 14, padding: [20, 20] }); }
   }
 
   // ---------- KML / KMZ overlays ----------
@@ -1281,7 +1273,7 @@
     $("#filterBar").hidden = v === "entry";
     if (v === "entry" && (!isFinite(en.lat) || Date.now() - en.gpsAt > 120000)) getGps();
     try { history.replaceState(null, "", v === "dashboard" ? location.pathname : "#" + v); } catch (e) { /* ignore */ }
-    setTimeout(() => { if (map) { map.invalidateSize(); mini.invalidateSize(); } if (v === "entry") drawTrack(); fitVisible(); Object.values(charts).forEach((c) => c.resize()); }, 60);
+    setTimeout(() => { if (map) map.invalidateSize(); if (v === "entry") drawTrack(); fitVisible(); Object.values(charts).forEach((c) => c.resize()); }, 60);
   }
   function locateReport(r) {
     if (!r || !r.hasCoord || !map) return;

@@ -24,7 +24,7 @@ the site shows a warning listing any name it cannot match.
 ## Pages
 - **Dashboard** – KPIs (basecamps, reporting / not reporting, reports, staff, average compliance, photos taken away
   from camp), day-wise trend, reporting status, designation, month-wise, range-wise and basecamp-wise charts,
-  satellite overview map and latest reports.
+  and latest reports (basecamp locations are on the GIS Map page).
 - **GIS Map** – Google Satellite (with labels) basemap plus Google Satellite, Terrain, Esri imagery and OSM.
   Green basecamp pins = reported in the period, red = no report. Orange dots = where each photo was taken
   (red ring = more than 0.5 km from the basecamp). Click for details and photos.
