@@ -28,6 +28,10 @@ the site shows a warning listing any name it cannot match.
 - **GIS Map** – Google Satellite (with labels) basemap plus Google Satellite, Terrain, Esri imagery and OSM.
   Green basecamp pins = reported in the period, red = no report. Orange dots = where each photo was taken
   (red ring = more than 0.5 km from the basecamp). Click for details and photos.
+- **⛶ Full screen** (top right of the GIS map) fills the whole screen with the map; *⚲ Show filter* opens the filter
+  there. Press *✕ Exit full screen* or Esc to go back.
+- **▲ Hide filter / ▼ Show filter** on the filter bar (all pages) folds it to one line that still lists the applied
+  filters. The choice is remembered in that browser.
 - **Selecting a basecamp** (Basecamp name filter, clicking its pin, or the 🛰 Map button on its card) highlights it and draws a
   10 km radius circle around it, ringing the other basecamps inside the circle (radius set in `config.js` → `selectRadiusKm`).
 - **Boundary layers (KML)** (top-left of the GIS map): *Upload KML / KMZ* overlays reserve, division, range, beat or

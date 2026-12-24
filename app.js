@@ -422,6 +422,16 @@
     if (!window.L) return;
     map = L.map("map").setView(CFG.mapCenter, CFG.mapZoom);
     const bl = baseLayers(); bl["Google Satellite (labels)"].addTo(map);
+    const View = L.Control.extend({ onAdd() {
+      const d = L.DomUtil.create("div", "leaflet-bar map-view");
+      d.innerHTML = `<button type="button" id="fullBtn" aria-pressed="false">⛶ Full screen</button><button type="button" id="mapFilterBtn">⚲ Show filter</button>`;
+      L.DomEvent.disableClickPropagation(d); return d;
+    } });
+    map.addControl(new View({ position: "topright" }));
+    $("#fullBtn").addEventListener("click", () => setFull(!isFull()));
+    $("#mapFilterBtn").addEventListener("click", () => setFilterHidden(!filterHidden()));
+    // the map box changes size with full screen, the filter bar and phone rotation
+    if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe($("#map"));
     L.control.layers(bl).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     repLayer = L.markerClusterGroup ? L.markerClusterGroup({ maxClusterRadius: 30, disableClusteringAtZoom: 16 }) : L.layerGroup();
@@ -1266,8 +1276,40 @@
     initTrack();
     tickEntryClock(); setInterval(tickEntryClock, 1000);
   }
+  // ---------- hide filter / full screen map ----------
+  const FILTER_KEY = "atr_bc_filter_hidden";
+  const filterHidden = () => document.body.classList.contains("filter-off");
+  const isFull = () => document.body.classList.contains("map-full");
+  function setFilterHidden(off) {
+    document.body.classList.toggle("filter-off", off);
+    $("#fbToggle").textContent = off ? "▼ Show filter" : "▲ Hide filter";
+    $("#fbToggle").setAttribute("aria-expanded", String(!off));
+    if ($("#mapFilterBtn")) $("#mapFilterBtn").textContent = off ? "⚲ Show filter" : "⚲ Hide filter";
+    // full screen always starts with the filter hidden, so only the normal page's choice is remembered
+    if (!isFull()) try { localStorage.setItem(FILTER_KEY, off ? "1" : ""); } catch (e) { /* ignore */ }
+  }
+  function savedFilterHidden() { try { return localStorage.getItem(FILTER_KEY) === "1"; } catch (e) { return false; } }
+  // The page itself is laid out as a full-window map, so this also works where the browser has no
+  // full screen mode (iPhone, the ATR-DBMS app); where it has one, the browser's bars go away too.
+  let pageY = 0; // where the page was scrolled to before full screen
+  function setFull(on) {
+    if (on === isFull()) return;
+    const root = document.documentElement;
+    if (on) {
+      pageY = window.scrollY;
+      document.body.classList.add("map-full"); setFilterHidden(true);
+      if (document.fullscreenEnabled && !document.fullscreenElement) root.requestFullscreen().catch(() => { /* full-window map is enough */ });
+    } else {
+      document.body.classList.remove("map-full"); setFilterHidden(savedFilterHidden());
+      window.scrollTo(0, pageY);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already closed */ });
+    }
+    $("#fullBtn").textContent = on ? "✕ Exit full screen" : "⛶ Full screen";
+    $("#fullBtn").setAttribute("aria-pressed", String(on));
+  }
   // ---------- navigation ----------
   function switchView(v) {
+    if (v !== "map") setFull(false);
     document.querySelectorAll(".menu[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
     document.querySelectorAll(".view").forEach((s) => s.classList.toggle("active", s.id === "view-" + v));
     $("#filterBar").hidden = v === "entry";
@@ -1354,7 +1396,10 @@
       const tr = e.target.closest("tr.go[data-i]");
       if (tr) locateReport(state.reports[+tr.dataset.i]);
     });
-    document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!$("#lightbox").hidden) $("#lightbox").hidden = true; else closeEd(); });
+    document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!$("#lightbox").hidden) $("#lightbox").hidden = true; else if (!$("#edModal").hidden) closeEd(); else setFull(false); });
+    document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setFull(false); });
+    $("#fbToggle").addEventListener("click", () => setFilterHidden(!filterHidden()));
+    setFilterHidden(savedFilterHidden());
     $("#edBox").addEventListener("submit", submitEd);
     document.addEventListener("error", (e) => {
       const img = e.target;
