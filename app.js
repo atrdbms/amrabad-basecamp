@@ -797,7 +797,7 @@
   }
   function letterhead(title) {
     const B = CFG.branding, now = new Date().toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" });
-    return `<div class="rep-head"><img src="${$("#logoLeft").src}" alt=""><div><div class="rh-s">${esc(B.govLine)}</div><h2>${esc(B.titleSmall)} – ${esc(B.titleMain)}</h2><h4>${esc(title)}</h4></div><img src="${$("#logoRight").src}" alt=""></div>
+    return `<div class="rep-head"><img src="${$("#logoLeft").src}" alt=""><div><div class="rh-s">${esc(B.govLine)}</div><h2>${esc(B.titleSmall)} – ${esc(B.titleMain)}</h2><h4>${esc(title)}</h4></div><img src="${$("#logoRight").src}" alt=""><img src="${$("#logoRising").src}" alt=""></div>
       <table class="rep-meta"><tr><th>Selection</th><td>${esc(filterSummary())}</td><th>Period</th><td>${esc(periodText())}</td><th>Generated</th><td>${esc(now)}</td></tr></table>`;
   }
   const signs = () => `<div class="signs">${(CFG.signs || []).map((s) => `<div>${s}</div>`).join("")}</div>`;
