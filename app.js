@@ -105,6 +105,7 @@
   // read as two separate ranges, so Google cannot mistake the first data row for a header
   // or blank out values while guessing column types.
   let jsonpN = 0;
+  const gvizUrl = (tab, range, cb) => `https://docs.google.com/spreadsheets/d/${CFG.sheetId}/gviz/tq?tqx=out:json;responseHandler:${cb}&headers=0&sheet=${encodeURIComponent(tab)}&range=${range}&_=${Date.now()}`;
   function gviz(tab, range) {
     return new Promise((resolve, reject) => {
       const cb = "__bcLoad" + ++jsonpN, s = document.createElement("script");
@@ -121,7 +122,7 @@
         })));
       };
       s.onerror = () => { cleanup(); reject("network"); };
-      s.src = `https://docs.google.com/spreadsheets/d/${CFG.sheetId}/gviz/tq?tqx=out:json;responseHandler:${cb}&headers=0&sheet=${encodeURIComponent(tab)}&range=${range}&_=${Date.now()}`;
+      s.src = gvizUrl(tab, range, cb);
       document.head.appendChild(s);
     });
   }
@@ -214,7 +215,9 @@
     buildFilterFields(); buildPivotFields(); fillEntryCamps();
     applyFilters(true);
     const ts = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-    setStatus(`● Live · ${state.camps.length} basecamps · ${state.reports.length} reports · synced ${ts}`);
+    // in the ATR-DBMS app: says so when the reports are the copy saved on the phone
+    const saved = (window.ATR_SAVED && !CFG.reportsCsvUrl && ATR_SAVED(gvizUrl(CFG.reportsTab, "A2:AZ20000", "__cb"))) || "";
+    setStatus(saved ? `${saved} · ${state.camps.length} basecamps · ${state.reports.length} reports` : `● Live · ${state.camps.length} basecamps · ${state.reports.length} reports · synced ${ts}`);
     const missing = ["camp", "date", "lat", "lon"].filter((k) => !col[k]).map((k) => k === "camp" ? "Basecamp name" : k === "date" ? "Picture date" : k);
     const notInMaster = state.camps.filter((c) => !c.inMaster).map((c) => c.camp);
     showBanner([
@@ -1042,7 +1045,7 @@
       if (!out.ok) throw new Error(out.error || "Not saved");
       try { localStorage.setItem("atr_bc_entry", JSON.stringify({ emp, des, camp: c.key, pin })); } catch (e) { /* ignore */ }
       en.photo = null; $("#enPrev").innerHTML = "<span>📷</span>"; $("#enPhotoInfo").textContent = ""; $("#enLoc").value = "";
-      entryMsg(""); toast(`Report #${out.id} saved for ${c.camp}${kml ? " with patrol track" : ""}.`);
+      entryMsg(""); toast(out.queued ? `No internet: the report for ${c.camp} is kept on this phone and will be sent when the internet is back.` : `Report #${out.id} saved for ${c.camp}${kml ? " with patrol track" : ""}.`);
       if (kml) clearTrack(true);
       setTimeout(load, 2500);
     } catch (err) {
@@ -1103,7 +1106,8 @@
     }
     req.password = $("#edPass").value;
     if (!req.password) { $("#edPass").focus(); return edMsg("Enter the office password.", true); }
-    if (!navigator.onLine) return edMsg("No internet. Connect and try again.", true);
+    // The ATR-DBMS app keeps an edit made without internet and sends it later. A delete waits for internet, so the office password is checked at once.
+    if (!navigator.onLine && !(window.ATROffline && ed.mode === "edit")) return edMsg(ed.mode === "edit" ? "No internet. Connect and try again." : "No internet. A report can be deleted only with internet, because the office password is checked online.", true);
     ed.busy = true; $("#edGo").disabled = true; edMsg(ed.mode === "edit" ? "Saving…" : "Deleting…");
     let done = "", fail = "";
     try {
