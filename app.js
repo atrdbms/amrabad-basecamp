@@ -211,6 +211,14 @@
     // Basecamp without coordinates in the master list: use its first report's location.
     byKey.forEach((c) => { if (!c.hasCoord) { const r = state.reports.find((x) => x.campKey === c.key && x.hasCoord); if (r) { c.lat = r.lat; c.lon = r.lon; c.hasCoord = true; c.approx = true; } } });
     state.camps = [...byKey.values()].sort((a, b) => natural(a.division, b.division) || natural(a.range, b.range) || natural(a.camp, b.camp));
+    // Only the signed-in officer's own beat, section, range or division (atr-dbms/assets/atr-guard.js). A basecamp is
+    // placed by its position on the map, else by its written beat; its reports go with it.
+    if (window.ATRScope && !ATRScope.all) {
+      const mine = new Set();
+      state.camps = state.camps.filter((c) => ATRScope.covers(c.hasCoord ? { lat: c.lat, lon: c.lon } : c) && mine.add(c.key));
+      state.reports = state.reports.filter((r) => mine.has(r.campKey));
+      state.reports.forEach((r, i) => (r.i = i));
+    }
 
     buildFilterFields(); buildPivotFields(); fillEntryCamps();
     applyFilters(true);
