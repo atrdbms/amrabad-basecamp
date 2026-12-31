@@ -31,6 +31,8 @@
   const daysIn = (list) => uniq(list.map((r) => r.day)).length;
   const campsIn = (list) => uniq(list.map((r) => r.campKey)).length;
   const staffIn = (list) => uniq(list.map((r) => norm(r.employee))).length;
+  /* Posts in the office's cadre order, short or full names; any other post comes last. */
+  const CADRE={fielddirector:0,deputydirector:1,dfo:2,districtforestofficer:2,forestdivisionalofficer:3,fdo:3,fro:4,forestrangeofficer:4,deputyrangeofficer:5,dyro:5,fso:6,forestsectionofficer:6,forestbeatofficer:7,fbo:7,abo:7,basecampwatcher:8,watcher:8,campwatcher:8,animaltracker:9,protectionwatcher:10,tigertracker:11,administrativeofficer:12,technicalofficer:13,gisanalysis:14,biologist:15,educationalofficer:16,fieldassistant:17,technicalassistant:18,seniorassistant:19,juniorassistant:20,officesubordinate:21,driver:22,sweeper:23,nightwatchmen:24},cadre=d=>CADRE[String(d||'').toLowerCase().replace(/[^a-z]/g,'')]??99;
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
   function findColumn(headers, aliases) {
@@ -390,7 +392,7 @@
     ] }, options: baseOpts({ plugins: { legend: legendTop } }) });
     const rc = reporting().length;
     chart("chStatus", doughnut(["Reporting", "Not reporting"], [rc, state.fCamps.length - rc], [C.green, C.red]));
-    const dg = group(f, (r) => r.designation || "Not recorded"); const dk = [...dg.keys()].sort((a, b) => dg.get(b).length - dg.get(a).length);
+    const dg = group(f, (r) => r.designation || "Not recorded"); const dk = [...dg.keys()].sort((a, b) => cadre(a) - cadre(b) || dg.get(b).length - dg.get(a).length);
     chart("chDesig", doughnut(dk, dk.map((k) => dg.get(k).length), ["#2e7d32", "#ef8a17", "#00796b", "#8d6e63", "#3f51b5", "#c0ca33", "#ad1457", "#90a4ae"]));
     const mg = group(f, (r) => r.day.slice(0, 7)); const mk = [...mg.keys()].filter(Boolean).sort();
     chart("chMonth", { type: "bar", data: { labels: mk.map((k) => MONTHS[+k.slice(5, 7) - 1].slice(0, 3) + " " + k.slice(0, 4)), datasets: [{ label: "Reports", data: mk.map((k) => mg.get(k).length), backgroundColor: C.teal, borderRadius: 4, maxBarThickness: 40 }] }, options: baseOpts() });
@@ -795,7 +797,7 @@
     const mg = group(f, (r) => r.day.slice(0, 7)); const mk = [...mg.keys()].filter(Boolean).sort();
     T.push({ key: "month", title: "Month-wise abstract", headers: ["Year", "Month", "Reports", "Basecamps reporting", "Days with reports", "Staff"], total: true,
       rows: [...mk.map((k) => { const l = mg.get(k); return [k.slice(0, 4), MONTHS[+k.slice(5, 7) - 1], l.length, campsIn(l), daysIn(l), staffIn(l)]; }), ["Total", "", f.length, campsIn(f), daysIn(f), staffIn(f)]] });
-    const eg = group(f, (r) => norm(r.employee) + "|" + r.designation); const ek = [...eg.keys()].sort((a, b) => eg.get(b).length - eg.get(a).length);
+    const eg = group(f, (r) => norm(r.employee) + "|" + r.designation); const ek = [...eg.keys()].sort((a, b) => cadre(eg.get(a)[0].designation) - cadre(eg.get(b)[0].designation) || eg.get(b).length - eg.get(a).length);
     T.push({ key: "staff", title: "Employee-wise reports", headers: ["Employee", "Designation", "Basecamp(s)", "Reports", "Days reported", "First report", "Last report"],
       rows: ek.map((k) => { const l = eg.get(k); return [l[0].employee || "(blank)", l[0].designation, uniq(l.map((r) => r.camp)).join(", "), l.length, daysIn(l), fmtDay(l[0].day), fmtDay(l[l.length - 1].day)]; }) });
     T.push({ key: "nonrep", title: "Basecamps not reporting in the period", headers: ["Division", "Range", "Section", "Beat", "Basecamp", "Last report ever"],
