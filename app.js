@@ -157,6 +157,7 @@
   }
 
   async function load() {
+    loadStaff();
     setStatus("Loading data from Google Sheet…");
     try {
       const [rep, camps] = await Promise.all([
@@ -923,15 +924,13 @@
     const byRange = group(camps, (c) => c.range || "Other");
     sel.innerHTML = `<option value="">Select basecamp…</option>` + [...byRange.keys()].sort(natural).map((r) =>
       `<optgroup label="${esc(r)} Range">${byRange.get(r).map((c) => `<option value="${esc(c.key)}" ${c.key === cur ? "selected" : ""}>${esc(c.camp)}</option>`).join("")}</optgroup>`).join("");
-    const dsel = $("#enDesig"), dcur = dsel.value || dsel.dataset.saved || "";
-    dsel.innerHTML = `<option value="">Select…</option>` + (CFG.designations || []).map((d) => `<option ${d === dcur ? "selected" : ""}>${esc(d)}</option>`).join("");
     entryCampChanged();
   }
   const entryCamp = () => state.camps.find((c) => c.key === $("#enCamp").value);
 
   // Staff names come from the Employee Database (its open list: name, designation and place only). The last list is
   // kept on the device, so the names are there at once and also without internet.
-  const STAFF_KEY = "atr_bc_staff", OTHER = "other";
+  const STAFF_KEY = "atr_bc_staff";
   const staff = { list: [], state: "loading", saved: {} };
   // "Banala Base Camp" here = "Banala" in the Employee Database
   const campName = (s) => norm(s).replace(/(base)?camp$/, "");
@@ -949,48 +948,34 @@
       if (!Array.isArray(all)) throw new Error("no list");
       setStaff(all);
       try { localStorage.setItem(STAFF_KEY, JSON.stringify(staff.list.map((e) => ({ ...e, basecamp: e.camp })))); } catch (e) { /* ignore */ }
-    } catch (e) { /* the saved list is used; without one the name is typed */ }
+    } catch (e) { /* the saved list is used; without one the form says so */ }
     staff.state = staff.list.length ? "ready" : "failed";
     fillStaff();
   }
-  // Staff posted at this basecamp, and the other basecamp staff of its range (relief duty, or no basecamp entered yet).
-  function staffOf(c) {
-    const here = [], range = [];
-    if (c) staff.list.forEach((e) => {
-      if (norm(e.range) !== norm(c.range) || norm(e.division) !== norm(c.division)) return;
-      (e.camp && campName(e.camp) === campName(c.camp) ? here : range).push(e);
-    });
-    const byName = (a, b) => natural(a.name, b.name);
-    return { here: here.sort(byName), range: range.sort(byName) };
+  // Only the staff whose basecamp in the Employee Database is this one.
+  const staffOf = (c) => (c ? staff.list.filter((e) => e.camp && campName(e.camp) === campName(c.camp) && norm(e.range) === norm(c.range)
+    && norm(e.division) === norm(c.division)).sort((a, b) => natural(a.name, b.name)) : []);
+  const chosenStaff = () => staffOf(entryCamp()).find((e) => e.id === $("#enStaff").value);
+  // why no name can be chosen; "" when there are names
+  function staffProblem(c) {
+    if (!c || staff.state === "loading" || staffOf(c).length) return "";
+    return staff.state === "failed" ? "The names could not be loaded from the Employee Database. Check the internet and press ↻ Sync."
+      : `No staff are entered for ${c.camp} in the Employee Database. Enter this basecamp in the employee's record there, then press ↻ Sync.`;
   }
   function fillStaff() {
     const sel = $("#enStaff"); if (!sel) return;
-    const c = entryCamp(), { here, range } = staffOf(c), all = [...here, ...range], cur = sel.value;
-    if (!c || staff.state === "loading") {
-      sel.innerHTML = `<option value="">${c ? "Loading names…" : "Select the basecamp first…"}</option>`;
-      return staffChanged();
-    }
-    const opt = (e, note) => `<option value="${esc(e.id)}">${esc(e.name)}${note ? ` (${esc(note)})` : ""}</option>`;
-    sel.innerHTML = `<option value="">Select name…</option>`
-      + (here.length ? `<optgroup label="${esc(c.camp)}">${here.map((e) => opt(e)).join("")}</optgroup>` : "")
-      + (range.length ? `<optgroup label="Other staff, ${esc(c.range)} Range">${range.map((e) => opt(e, e.camp || (e.desig === "Basecamp watcher" ? "" : e.desig))).join("")}</optgroup>` : "")
-      + `<option value="${OTHER}">Name not in the list…</option>`;
+    const c = entryCamp(), list = staffOf(c), cur = sel.value, s = staff.saved;
+    sel.innerHTML = `<option value="">${!c ? "Select the basecamp first…" : list.length ? "Select name…" : staff.state === "loading" ? "Loading names…" : "No name found"}</option>`
+      + list.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
     // the name chosen now, else the one of the last report sent from this device for this basecamp
-    const s = staff.saved, mine = s.emp && s.camp === c.key ? all.find((e) => norm(e.name) === norm(s.emp)) : null;
-    if (cur === OTHER || all.some((e) => e.id === cur)) sel.value = cur;
-    else if (mine) sel.value = mine.id;
-    else if (!all.length || (s.typed && s.camp === c.key)) { sel.value = OTHER; if (s.typed && s.camp === c.key && !$("#enEmp").value) $("#enEmp").value = s.emp; }
+    const pick = list.find((e) => e.id === cur) || (c && s.emp && s.camp === c.key ? list.find((e) => norm(e.name) === norm(s.emp)) : null);
+    if (pick) sel.value = pick.id;
+    const why = staffProblem(c);
+    $("#enStaffMsg").textContent = why; $("#enStaffMsg").hidden = !why;
     staffChanged();
   }
-  function staffChanged() {
-    const v = $("#enStaff").value, typed = v === OTHER, e = staff.list.find((x) => x.id === v), box = $("#enEmp"), des = $("#enDesig");
-    $("#enEmpBox").hidden = !typed;
-    if (!typed) box.value = e ? e.name : "";
-    else if (box.dataset.from === "list") box.value = "";
-    box.dataset.from = typed ? "" : "list";
-    if (e) des.value = e.desig;
-    des.disabled = !!e;
-  }
+  // the designation is the one in the Employee Database
+  function staffChanged() { const e = chosenStaff(); $("#enDesig").value = e ? e.desig : ""; }
   function entryCampChanged() {
     const c = entryCamp();
     ["division", "range", "section", "beat"].forEach((k) => ($("#en" + k[0].toUpperCase() + k.slice(1)).value = c ? c[k] : ""));
@@ -1098,11 +1083,10 @@
   function toast(t) { const el = $("#toast"); el.textContent = "✔ " + t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 6000); }
   async function submitEntry(ev) {
     ev.preventDefault();
-    const c = entryCamp(), emp = $("#enEmp").value.trim(), des = $("#enDesig").value.trim(), pin = $("#enPin").value.trim();
+    const c = entryCamp(), who = chosenStaff(), emp = who ? who.name : "", des = who ? who.desig : "", pin = $("#enPin").value.trim();
     if (!CFG.entryApiUrl) return entryMsg("The form is not connected to the sheet yet (see the note above).", true);
     if (!c) return entryMsg("Select the basecamp name.", true);
-    if (!emp) return entryMsg($("#enStaff").value === OTHER ? "Enter the employee name." : "Select the employee name.", true);
-    if (!des) return entryMsg("Enter the designation.", true);
+    if (!emp) return entryMsg(staffProblem(c) || "Select the employee name.", true);
     if (IS_MOBILE && !isFinite(en.lat)) return entryMsg("Location is needed. Turn on GPS and press ↻ Get location again.", true);
     if (!en.photo) return entryMsg(IS_MOBILE ? "Take the picture with the camera." : "Choose the picture file.", true);
     if (!pin) return entryMsg("Enter the entry PIN.", true);
@@ -1117,7 +1101,7 @@
       const res = await fetch(CFG.entryApiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "add", pin, values, photo: { data: en.photo.split(",")[1] } }) });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error || "Not saved");
-      staff.saved = { emp, des, camp: c.key, pin, typed: $("#enStaff").value === OTHER };
+      staff.saved = { emp, des, camp: c.key, pin };
       try { localStorage.setItem("atr_bc_entry", JSON.stringify(staff.saved)); } catch (e) { /* ignore */ }
       en.photo = null; $("#enPrev").innerHTML = "<span>📷</span>"; $("#enPhotoInfo").textContent = ""; $("#enLoc").value = "";
       entryMsg(""); toast(out.queued ? `No internet: the report for ${c.camp} is kept on this phone and will be sent when the internet is back.` : `Report #${out.id} saved for ${c.camp}${kml ? " with patrol track" : ""}.`);
@@ -1156,7 +1140,7 @@
   function askEdit(r) {
     ed.r = r; ed.mode = "edit";
     const des = uniq([r.designation, ...(CFG.designations || [])]);
-    const of = staffOf(state.camps.find((c) => c.key === r.campKey)), names = [...of.here, ...of.range];
+    const names = staffOf(state.camps.find((c) => c.key === r.campKey));
     openEd(`Edit report #${esc(r.id)}`, `${edSummary(r, true)}<p class="muted small ed-note">🔒 Only the employee name and designation can be changed.</p>
       <div class="en-grid ed-grid">
         <label class="en-f">Employee name *<input id="edEmp" maxlength="80" value="${esc(r.employee)}" list="edStaff" autocomplete="off"><datalist id="edStaff">${names.map((e) => `<option value="${esc(e.name)}">`).join("")}</datalist></label>
@@ -1345,11 +1329,9 @@
     $("#enFileBtn").hidden = IS_MOBILE; $("#enFile").disabled = IS_MOBILE;
     $("#entrySetup").hidden = !!CFG.entryApiUrl;
     $("#entrySetup").innerHTML = "This form is not connected to the Google Sheet yet. The sheet owner needs to do the one-time setup in README → <b>Add Report form</b> and put the web-app link in <b>config.js → entryApiUrl</b>.";
-    try { const s = JSON.parse(localStorage.getItem("atr_bc_entry") || "{}"); staff.saved = s; $("#enDesig").dataset.saved = s.des || ""; $("#enPin").value = s.pin || ""; if (s.camp) $("#enCamp").innerHTML = `<option value="${esc(s.camp)}" selected></option>`; } catch (e) { /* ignore */ }
-    // another basecamp: its own list of names again, also after a typed name
-    $("#enCamp").addEventListener("change", () => { if ($("#enStaff").value === OTHER) $("#enStaff").value = ""; entryCampChanged(); });
-    $("#enStaff").addEventListener("change", () => { staffChanged(); if ($("#enStaff").value === OTHER) $("#enEmp").focus(); });
-    loadStaff();
+    try { const s = JSON.parse(localStorage.getItem("atr_bc_entry") || "{}"); staff.saved = s; $("#enPin").value = s.pin || ""; if (s.camp) $("#enCamp").innerHTML = `<option value="${esc(s.camp)}" selected></option>`; } catch (e) { /* ignore */ }
+    $("#enCamp").addEventListener("change", entryCampChanged);
+    $("#enStaff").addEventListener("change", staffChanged);
     $("#enCam").addEventListener("change", entryPhoto);
     $("#enCamBtn").addEventListener("click", () => { if (IS_MOBILE) openCamera(); else photoMsg("The camera works on the mobile version only. Use “Choose picture file”.", true); });
     $("#camShoot").addEventListener("click", shoot);
