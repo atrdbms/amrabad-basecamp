@@ -50,9 +50,9 @@ the site shows a warning listing any name it cannot match.
 Menu **➕ Add Report** (direct link for staff: `https://atrdbms.github.io/amrabad-basecamp/#entry`, add it to the phone's home screen).
 - Select the **Basecamp name** → Division, Range, Section and Beat fill in automatically from the Bcampdtls tab.
 - **Date and time** are today's, filled in automatically (the sheet stores the server's India time).
-- Select the **Employee name**. The names come from the Employee Database: first the staff posted at that basecamp, then
-  the other basecamp staff of the same range. The **Designation** fills in by itself. Use *Name not in the list…* to type
-  a name that is not in the Employee Database yet. The name is remembered on that phone.
+- Select the **Employee name**. Only the staff whose basecamp in the Employee Database is the chosen one are listed, and
+  the **Designation** fills in from there. If no name is shown, enter the basecamp in the employee's record in the
+  Employee Database and press ↻ Sync. The name is remembered on that phone.
 - Enter the **Location** (optional).
 - **Latitude & Longitude** are taken automatically from the phone's GPS (shows accuracy and distance from the basecamp).
 - **Picture**: on a mobile the *Take picture* button opens the camera directly (no gallery upload). On a computer the
