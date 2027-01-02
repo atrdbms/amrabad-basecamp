@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <link rel="stylesheet" href="style.css?v=17">
-<link rel="stylesheet" href="basecamp.css?v=19">
+<link rel="stylesheet" href="basecamp.css?v=20">
 </head>
 <body>
 
@@ -156,8 +156,9 @@
           <label class="en-f">Beat<input id="enBeat" readonly tabindex="-1"></label>
           <label class="en-f">Date<input id="enDate" readonly tabindex="-1"></label>
           <label class="en-f">Time<input id="enTime" readonly tabindex="-1"></label>
-          <label class="en-f">Employee name *<input id="enEmp" required maxlength="80" autocomplete="name"></label>
+          <label class="en-f">Employee name *<select id="enStaff" required><option value="">Select the basecamp first…</option></select></label>
           <label class="en-f">Designation *<select id="enDesig" required><option value="">Select…</option></select></label>
+          <label class="en-f" id="enEmpBox" hidden>Type the name *<input id="enEmp" maxlength="80" autocomplete="off"></label>
           <label class="en-f wide">Location<input id="enLoc" maxlength="120" placeholder="e.g. near check post, water hole…"></label>
         </div>
         <div class="en-gps" id="enGps">
@@ -214,7 +215,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="config.js?v=16"></script>
-<script src="app.js?v=26"></script>
+<script src="config.js?v=17"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
